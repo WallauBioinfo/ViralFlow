@@ -10,13 +10,16 @@ def get_repository(repository_list):
             container = container.strip()
             if not container:
                 continue
-            # Full path: e.g. wallaulabs2/viralflow-amd64/edirect:1.1.0
+
+            # Full reference, e.g. quay.io/wallaulabs/amd64-edirect:1.1.0
             parts = container.split("/")
-            org = parts[0]  # wallaulabs2
-            project = parts[1]  # viralflow-amd64
-            container_version = parts[2]  # edirect:1.1.0
-            full_repo = f"{org}/{project}/{container_version}"
-            containers_name_list.append((project, container_version, full_repo))
+            organization = parts[1]  # wallaulabs
+            image_filename = parts[2]  # amd64-edirect:1.1.0
+            # Drop the architecture prefix at the first hyphen only, so an image
+            # name that contains a hyphen of its own survives intact.
+            container_version = image_filename.split("-", 1)[1]  # edirect:1.1.0
+            full_repo = container
+            containers_name_list.append((organization, container_version, full_repo))
     return containers_name_list
 
 
@@ -33,7 +36,7 @@ def container_pull(containers_dir, containers_name_list):
                 "pull",
                 "-F",
                 f"{container_version}.sif",
-                f"library://{full_repo}",
+                f"docker://{full_repo}",
             ],
             cwd=containers_dir,
             check=True,
@@ -45,7 +48,7 @@ def check_containers(containers_name_list, downloaded_list):
     container_download_list = [container.name for container in download_list]
     missing_containers = []
     for cont in containers_name_list:
-        # cont is (project, container_version, full_repo)
+        # cont is (organization, container_version, full_repo)
         expected_file = f"{cont[1]}.sif"
         if expected_file not in container_download_list:
             missing_containers.append(cont)

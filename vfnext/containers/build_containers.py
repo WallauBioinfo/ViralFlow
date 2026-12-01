@@ -9,7 +9,6 @@ containers = [
     "snpeff:5.0.sif",
 ]
 
-# temporary logic, before push to remote repo
 container_commands = [
     [
         "singularity",
