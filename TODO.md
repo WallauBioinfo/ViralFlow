@@ -319,8 +319,8 @@ These need an answer from the team before anything is written.
       PR**, deferred to the ILLUMINA branch. Moved to section 4.
 - [ ] **The recipes for the pulled containers are no longer in the repo.**
       `def_files/` held one `.def` per image until `c2be157` deleted them in
-      favour of pulling prebuilt images from the Sylabs library; only the
-      pangolin and snpEff recipes survive. So the only way to learn what is
+      favour of pulling prebuilt images from the Sylabs library (from quay.io
+      since `77ca0ec`); only the pangolin and snpEff recipes survive. So the only way to learn what is
       inside `intrahost_analysis:1.1.0.sif` — the question this branch just had
       to answer — is `git show 5780713:...`, and nothing guarantees the
       published image still matches that recipe. Worth restoring the def files,
@@ -463,9 +463,14 @@ come from reading the code and want a run before anyone relies on them.
       `generate_plots:2.0.0.sif`, `getMappedReads`/`getUnmappedReads` in
       `generate_consensus:2.0.0.sif`. `runFaidx.nf` explains exactly why
       sharing that image breaks nanopore, and GENPLOTS did it anyway. Under
-      `-profile docker` there was no way to run them at all: those images are
+      `-profile docker` there was no way to run them at all: those images were
       SIFs pulled from the Sylabs library (`library://wallaulabs2/…`), with no
-      Docker equivalent. In NANOPORE mode all three now use the base image
+      Docker equivalent. (Since `77ca0ec`, merged from `main`, they are pulled
+      from quay.io as Docker images, so that part no longer holds. The base
+      image route still does: it keeps NANOPORE free of ILLUMINA images, and
+      quay.io's `generate_plots:2.0.0` is presumably the same build as the
+      SIF, with the same tag and a near-identical size, so it would still
+      draw no PNG or SVG. Its contents are not verified.) In NANOPORE mode all three now use the base image
       (the mode check is in their `configs/containers.config` closures), and
       the base image gained what they need. Both recipes:
       - pin `bamdash==0.4.4` (the version `generate_plots` carries), with
@@ -834,6 +839,15 @@ Deliberately kept out of the nanopore PR.
       but the plot is the figure people quote. The quality filters differ
       too: bamdash counts bases at quality 15 or more, ivar at `base_quality`
       (30).
+- [ ] **Run ILLUMINA under `-profile docker`.** Possible since `77ca0ec`,
+      merged from `main`: every ILLUMINA image is now published on quay.io as
+      a Docker image (`quay.io/wallaulabs/<arch>-<name>:<tag>`, listed in
+      `containers/repositories/`), where before they existed only as Sylabs
+      library SIFs. `params.illumina_containers` still maps each name to a
+      local `.sif`, so the docker profile would need a second map to the
+      quay.io references, by architecture, which `containerSpecs()` would
+      record as `docker_image`, as NANOPORE's are. pangolin and snpEff are
+      built locally as sandboxes and have no published image yet.
 - [ ] **Publish through workflow outputs, and retire `--outDir` in favour of
       Nextflow's `outputDir`.** `outputDir` (`-output-dir`) is the root for the
       workflow `output {}` block, which Nextflow documents as "intended to
@@ -1129,15 +1143,17 @@ Items confirmed on a real run through the wrapper say so.
 ### Setup and containers
 
 - [ ] **`build-containers` does nothing for NANOPORE.** It pulls the ILLUMINA
-      images from the Sylabs library and builds the pangolin and snpEff
+      images from quay.io (the Sylabs library before `77ca0ec`) and builds the pangolin and snpEff
       sandboxes. The nanopore base image is never built, so a NANOPORE user
       still follows `NANOPORE.md` by hand. A `--mode NANOPORE` (or `--all`)
       that runs `singularity build` on `Nanopore_baseContainer.sing`, or
       `docker build` on the Dockerfile for `-profile docker`, would close it.
 - [ ] **Singularity only.** `pull_containers.py`, `build_containers.py` and
       `update-pangolin*` call `singularity` by name, so an Apptainer-only host
-      fails, although `NANOPORE.md` documents Apptainer's `library://` setup
-      and `-profile apptainer` exists. `--profile`'s help lists neither
+      fails, although `-profile apptainer` exists. The pulls themselves no
+      longer need Apptainer setup: since `77ca0ec` they use `docker://`, which
+      Apptainer supports natively, so the hard-coded `singularity` command is
+      what remains. `--profile`'s help lists neither
       `docker` nor `singularity`.
 - [ ] **`build_containers.py` insists on `/usr/local/bin/unsquashfs`**, and its
       advice hard-codes `$HOME/miniconda3/envs/viralflow/bin/unsquashfs`, a

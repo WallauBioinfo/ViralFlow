@@ -46,13 +46,9 @@ natively.
 
 ### Apptainer setup
 
-Unfortunately, apptainer does not support `library://` protocol. To make it work on this protocol run the following commands:
-
-```bash
-apptainer remote add --no-login SylabsCloud cloud.sycloud.io
-apptainer remote use SylabsCloud
-apptainer remote list
-```
+No remote setup is needed. The prebuilt images are pulled with `docker://`
+from quay.io, which Apptainer supports natively; the Sylabs library remote
+these notes used to configure was only for the old `library://` pulls.
 
 ---
 
