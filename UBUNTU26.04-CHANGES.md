@@ -65,9 +65,9 @@ Apptainer instalado pela GUI. `spython` não é utilizado pelos scripts; seus
 downloads são feitos pelo CLI `singularity`, como já eram no upstream.
 Mantém `nextflow=22.04.0`, `openjdk=17` e as demais dependências do upstream.
 
-Reduz os canais a `bioconda` e `conda-forge`, retirando
+Reduz os canais a `bioconda`, `conda-forge` e `wallaulab`, retirando
 `bioconda/label/cf201901`, `conda-forge/label/cf201901`,
-`conda-forge/label/main`, `pkgs/main` e `wallaulab`. A lista reduzida evita
+`conda-forge/label/main` e `pkgs/main`. A lista reduzida evita
 consultas a canais antigos, duplicados ou desnecessários para esse ambiente.
 A consulta ao índice `noarch` do canal `pkgs/main`, conforme resolvido em
 `conda.anaconda.org`, retornou HTTP 404; isso não significa que todos os
