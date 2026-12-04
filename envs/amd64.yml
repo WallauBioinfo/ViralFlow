@@ -2,6 +2,7 @@ name: viralflow
 channels:
   - bioconda
   - conda-forge
+  - wallaulab
 dependencies:
   - python
   - pip
