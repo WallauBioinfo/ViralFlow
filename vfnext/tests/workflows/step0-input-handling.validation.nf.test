@@ -1,0 +1,194 @@
+nextflow_workflow {
+
+    name "Test Parameter Validation in step0-input-handling"
+    script "workflows/step0-input-handling.nf"
+    workflow "processInputs"
+
+    // Use `stdout.any { it.contains(...) }`: Nextflow prefixes each line with
+    // "[ERROR] ", so `stdout.contains(...)` (whole-line match) never succeeds.
+    // Each case uses a valid samplesheet so only the errors under test appear.
+
+    test("Should fail with invalid mode") {
+
+        when {
+            params {
+                mode = "INVALID_MODE"
+                samplesheet = "${projectDir}/tests/data/input/illumina-multilane.csv"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any {
+                it.contains("The mode provided (INVALID_MODE) is not valid. Accepted modes are: ILLUMINA, NANOPORE")
+            }
+            assert workflow.stdout.any { it.contains("1 validation errors detected") }
+        }
+    }
+
+    test("Should fail when inDir does not exist") {
+
+        when {
+            params {
+                mode = "ILLUMINA"
+                virus = "sars-cov2"
+                inDir = "${projectDir}/non_existent_directory"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any {
+                it.contains("non_existent_directory") && it.contains("is not a directory")
+            }
+        }
+    }
+
+    test("Should fail with custom virus but missing reference files") {
+
+        when {
+            params {
+                mode = "ILLUMINA"
+                virus = "custom"
+                samplesheet = "${projectDir}/tests/data/input/illumina-multilane.csv"
+                // Missing referenceGenome and referenceGFF
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any {
+                it.contains("A 'custom' virus tag was set and no refGenomeCode was provided, therefore a referenceGFF must be provided.")
+            }
+            assert workflow.stdout.any {
+                it.contains("A 'custom' virus tag was set and no refGenomeCode was provided, therefore a referenceGenome must be provided.")
+            }
+            assert workflow.stdout.any { it.contains("2 validation errors detected") }
+        }
+    }
+
+    test("Should fail with custom virus but missing reference paths") {
+
+        when {
+            params {
+                mode = "ILLUMINA"
+                virus = "custom"
+                samplesheet = "${projectDir}/tests/data/input/illumina-multilane.csv"
+                referenceGFF = "${projectDir}/no_such_reference.gff"
+                referenceGenome = "${projectDir}/no_such_reference.fa"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any {
+                it.contains("no_such_reference.gff") && it.contains("does not exist")
+            }
+            assert workflow.stdout.any {
+                it.contains("no_such_reference.fa") && it.contains("does not exist")
+            }
+            // A missing path must not also be reported as "not a file".
+            assert workflow.stdout.any { it.contains("2 validation errors detected") }
+            assert !workflow.stdout.any { it.contains("is not a file") }
+        }
+    }
+
+    test("Should fail with custom virus when a reference path is a directory") {
+
+        when {
+            params {
+                mode = "ILLUMINA"
+                virus = "custom"
+                samplesheet = "${projectDir}/tests/data/input/illumina-multilane.csv"
+                // A path that exists but is not a regular file: the only case
+                // that should produce "is not a file".
+                referenceGFF = "${projectDir}/tests/data"
+                referenceGenome = "${projectDir}/tests/data/bcftools/ref.fa"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any {
+                it.contains("tests/data") && it.contains("is not a file")
+            }
+            assert workflow.stdout.any { it.contains("1 validation errors detected") }
+        }
+    }
+
+    test("Should fail with NANOPORE mode but missing reference genome") {
+
+        when {
+            params {
+                mode = "NANOPORE"
+                samplesheet = "${projectDir}/tests/data/input/nanopore-single.csv"
+                // Missing referenceGenome
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any {
+                it.contains("A reference genome fasta file must be provided for NANOPORE mode")
+            }
+            assert workflow.stdout.any { it.contains("1 validation errors detected") }
+        }
+    }
+
+    test("Should accept primersBED in NANOPORE mode") {
+
+        when {
+            params {
+                mode = "NANOPORE"
+                samplesheet = "${projectDir}/tests/data/input/nanopore-single.csv"
+                referenceGenome = "${projectDir}/tests/data/bcftools/ref.fa"
+                primersBED = "${projectDir}/tests/data/ampliconclip/primers.bed"
+            }
+        }
+
+        then {
+            assert workflow.success
+        }
+    }
+
+    test("Should reject an unreadable primersBED in NANOPORE mode") {
+
+        when {
+            params {
+                mode = "NANOPORE"
+                samplesheet = "${projectDir}/tests/data/input/nanopore-single.csv"
+                referenceGenome = "${projectDir}/tests/data/bcftools/ref.fa"
+                primersBED = "${projectDir}/no_such_primers.bed"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any {
+                it.contains("no_such_primers.bed") && it.contains("does not exist")
+            }
+            assert workflow.stdout.any { it.contains("1 validation errors detected") }
+        }
+    }
+
+    test("Should reject an invalid primers BED file") {
+
+        when {
+            params {
+                mode = "ILLUMINA"
+                virus = "sars-cov2"
+                samplesheet = "${projectDir}/tests/data/input/illumina-multilane.csv"
+                primersBED = "${projectDir}/non_existent_primers.bed"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            // Match the file name, not just any "does not exist".
+            assert workflow.stdout.any {
+                it.contains("non_existent_primers.bed") && it.contains("does not exist")
+            }
+            assert workflow.stdout.any { it.contains("1 validation errors detected") }
+        }
+    }
+}

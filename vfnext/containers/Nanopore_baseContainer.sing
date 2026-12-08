@@ -1,0 +1,184 @@
+Bootstrap: docker
+From: ubuntu:24.04
+
+# This is a Singularity definition file for building a base container
+# with the latest version of Ubuntu 24.04.
+# It includes essential packages for the Nanopore workflow development.
+
+%help
+    This is a Singularity container for Ubuntu 24.04 with essential packages.
+    It is designed to be a base container for the Nanopore workflow development.
+
+%environment
+    # Set up environment variables
+    export PATH=/app/minimap2/:$PATH
+
+
+%post
+
+    HTSLIB_VERSION=1.21
+    MINIMAP2_TAG=v2.28
+    NETWORKX_VERSION=3.6.1
+    # The pins MUST match nanopore_base.Dockerfile (tests/test_container_recipes.py).
+    # bamdash (GENPLOTS coverage plot) at the ILLUMINA generate_plots version.
+    # kaleido 0.2.* bundles Chromium (1.x needs a separate Chrome); plotly 6.x
+    # deprecates kaleido 0.2, hence plotly 5.x. pysam 0.23.3 has Python 3.12 wheels.
+    BAMDASH_VERSION=0.4.4
+    KALEIDO_VERSION=0.2.1
+    PLOTLY_VERSION=5.24.1
+    PYSAM_VERSION=0.23.3
+    # The rest of bamdash's dependency closure (bamdash itself sets only lower
+    # bounds). Installed with --no-deps, so nothing outside this list enters.
+    PANDAS_VERSION=3.0.6
+    BIOPYTHON_VERSION=1.88
+    NUMPY_VERSION=2.5.3
+    PYTHON_DATEUTIL_VERSION=2.9.0.post0
+    SIX_VERSION=1.17.0
+    TENACITY_VERSION=9.1.4
+    PACKAGING_VERSION=26.3
+    # Commits, not tags, on purpose:
+    #   - Porechop_ABI master is well ahead of v0.5.0; the nanopore truth
+    #     fixture was generated with this commit.
+    #   - bamUtil v1.0.15 clones libStatGen over git://, which GitHub disabled;
+    #     the fix is on master, untagged.
+    PORECHOP_ABI_COMMIT=0bc9f17f31d4ec1dcbab4796871cc09324cc143b
+    BAMUTIL_COMMIT=017721cc07948558395e4934ec10d0f91407c5eb
+    # libStatGen (bamUtil's dependency) at master HEAD, what `make cloneLib`
+    # fetches. Its v1.0.15 tag is not an ancestor of master: moving to it is
+    # an upgrade, not a tidy-up.
+    LIBSTATGEN_COMMIT=fae4fca874b3b78bf9b61c0eae080c15edd976a4
+    # Update the package list and install essential packages
+    apt-get update && apt-get install -y \
+        build-essential \
+        git \
+        curl \
+        wget \
+        vim \
+        nano \
+        less \
+        python3 \
+        python3-pip \
+        python-is-python3 \
+        gcc \
+        make autoconf \
+        libbz2-dev liblzma-dev  libncurses5-dev \
+        libgsl-dev
+    # Clean up to reduce image size
+    apt-get clean && rm -rf /var/lib/apt/lists/*
+
+    mkdir /app/
+
+    # install minimap2
+    cd /app/
+    git clone --depth 1 --branch ${MINIMAP2_TAG} https://github.com/lh3/minimap2
+    cd minimap2
+    make
+
+    PATH=/app/minimap2/:$PATH
+
+
+    cd /app/
+    # Setup HTSLib
+    wget -O "htslib.tar.bz2" https://github.com/samtools/htslib/releases/download/${HTSLIB_VERSION}/htslib-${HTSLIB_VERSION}.tar.bz2
+    tar -xf htslib.tar.bz2
+    cd htslib-${HTSLIB_VERSION}
+    autoheader
+    autoreconf -i  # Build the configure script and install files it uses
+    ./configure --prefix=/usr/local/   # Optional but recommended, for choosing extra functionality
+    make
+    make install
+
+    # install bcftools
+    cd /app/
+    wget -O "bcftools.tar.gz" https://github.com/samtools/bcftools/archive/${HTSLIB_VERSION}.tar.gz
+    tar xf bcftools.tar.gz
+    cd bcftools-${HTSLIB_VERSION}
+    autoheader
+    autoconf
+    ./configure --enable-libgsl
+    make
+    mv bcftools /usr/local/bin
+
+    # install samtools
+    cd /app/
+    # Retrieve and compile Samtools
+    wget -O "samtools.tar.gz" https://github.com/samtools/samtools/releases/download/$HTSLIB_VERSION/samtools-$HTSLIB_VERSION.tar.bz2
+    tar xf samtools.tar.gz
+    cd samtools-${HTSLIB_VERSION}
+    autoheader
+    autoconf -Wno-syntax
+    ./configure --prefix /usr/local
+    make
+    make install
+
+    # install porechop
+    cd /app/
+    pip install --break-system-packages "networkx==${NETWORKX_VERSION}"
+    git clone https://github.com/bonsai-team/Porechop_ABI.git
+    cd Porechop_ABI
+    git checkout ${PORECHOP_ABI_COMMIT}
+    python3 setup.py install
+
+    # install bamdash, for the GENPLOTS coverage plot. --no-deps installs exactly
+    # the pins above; pip check fails the build if a bump needs a dependency not listed.
+    pip install --break-system-packages --no-deps \
+        "bamdash==${BAMDASH_VERSION}" \
+        "kaleido==${KALEIDO_VERSION}" \
+        "plotly==${PLOTLY_VERSION}" \
+        "pysam==${PYSAM_VERSION}" \
+        "pandas==${PANDAS_VERSION}" \
+        "biopython==${BIOPYTHON_VERSION}" \
+        "numpy==${NUMPY_VERSION}" \
+        "python-dateutil==${PYTHON_DATEUTIL_VERSION}" \
+        "six==${SIX_VERSION}" \
+        "tenacity==${TENACITY_VERSION}" \
+        "packaging==${PACKAGING_VERSION}"
+    pip check
+
+    # install bam utils
+    # bamUtil looks for ../libStatGen, so clone the pinned commit there. `make
+    # cloneLib` (unpinned) is deliberately not called, so a misplaced clone fails.
+    cd /app/
+    git clone https://github.com/statgen/libStatGen.git
+    cd libStatGen
+    git checkout ${LIBSTATGEN_COMMIT}
+
+    cd /app/
+    git clone https://github.com/statgen/bamUtil.git
+    cd bamUtil
+    git checkout ${BAMUTIL_COMMIT}
+    make
+    make install
+
+
+
+
+%test
+    # Test the installation of essential packages
+    echo "---> Testing essential packages..."
+    gcc --version
+    git --version
+    curl --version
+    wget --version
+    python3 --version
+    pip3 --version
+    echo "---| All essential packages are installed successfully."
+    # Test the installation of Porechop
+    porechop_abi -h
+    echo "---| Porechop is installed successfully."
+    # Test the installation of bamdash
+    python -c "import bamdash, kaleido, plotly, pysam"
+    bamdash --help > /dev/null
+    echo "---| bamdash is installed successfully."
+    # Test the installation of bam utils
+    bam help
+    echo "---| bam utils is installed successfully."
+    # Test the installation of Samtools
+    samtools --version
+    echo "---| Samtools is installed successfully."
+    # Test instalation of Minimap2
+    minimap2 --version
+    echo "---| Minimap2 is installed successfully."
+    # Test installation of BCFtools
+    bcftools --version
+    echo "---| BCFtools is installed successfully."
