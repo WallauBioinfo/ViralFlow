@@ -162,12 +162,58 @@ Cannot be settled on macOS/Docker.
 ## 2. Open review feedback on PR #47
 
 Checked against the live PR via the GraphQL `reviewThreads` API, which reports
-resolution state rather than inferring it from reply counts: **28 threads, 20
-answered, 0 resolved.**
+resolution state rather than inferring it from reply counts: **30 threads, 20
+answered, 0 resolved** (checked 2026-12-08).
 
-Nothing nanopore-scoped is left to write. Six threads still need a reply, two
-are compliments that need none, and no thread has been marked resolved — worth
-doing as each is agreed, so the next reviewer sees what is actually left.
+Six threads still need a reply, two are compliments that need none, and the
+two threads opened with the 2026-11-15 approval are new (subsection below). No
+thread has been marked resolved — worth doing as each is agreed, so the next
+reviewer sees what is actually left. The PR has both required approvals
+(dezordi 2026-11-15, costahud 2026-12-08); the `develop` ruleset does not
+dismiss them on push.
+
+### From the 2026-11-15 approval
+
+dezordi approved, asking for two things before the merge (the first two items)
+and opening two new threads.
+
+- [x] **Merge `develop` to clear the conflicts.** The review asked for a
+      rebase, but the ruleset forbids force-pushes, so it was a merge:
+      `origin/main` (which carries everything on `develop`, including the
+      quay.io container change `77ca0ec`) was merged with the two
+      container-script conflicts resolved. GitHub now reports the PR as
+      mergeable.
+- [ ] **Trim the comments in the new code.** "Some files seem to have more
+      lines of comments than code." Measured on the `.nf`, `.config`, `.py`
+      and `.groovy` files the PR touches, counting `//`, `/* */` and `#`
+      lines (docstrings not counted): comments outnumber code in
+      `modules/param_helpers.nf` (24 to 10), `tests/nextflow.config`,
+      `tests/workflows/genplots-fixture.config` and `modules/getMappedReads.nf`
+      (even), and run at about half the code in `configs/containers.config`,
+      `nextflow.config`, `runPorechop.nf`, `runFaidx.nf` and `GENPLOTS.nf`.
+      What to keep: the *why* a reader cannot recover from the code - the
+      `getOrDefault` startup-evaluation note, the closure-not-GString rule,
+      the `--clip` choice for `trimBam`. What to cut: history ("an earlier
+      version did..."), restatements of the code, and anything TODO.md or
+      `NANOPORE.md` already explains, which can be a one-line pointer. Do it
+      in one commit touching nothing else, so the reviewers can check it is
+      comment-only (`git diff -w` plus a test run).
+- [ ] **Name the two amplicon-clipping modules for their platform, or merge
+      them** (thread on `runAmpliconClip.nf`). Today ILLUMINA has
+      `modules/ampliconclip.nf` and NANOPORE has `modules/runAmpliconClip.nf`,
+      names that say nothing about which is which. The suggestion is either
+      `IlluminaAmpliconClip`/`NanoporeAmpliconClip`, or one module with the
+      short/long-read difference set by a parameter. Decide together with the
+      section 3 item "Primer clipping trims only one end of each read": the
+      missing `--both-ends` is exactly where the two modules differ today, and
+      a single module would have made that difference visible. Belongs with
+      the ILLUMINA work (section 4) unless the `--both-ends` fix lands first.
+- [ ] **Make Nextclade usable beyond SARS-CoV-2** (thread on
+      `runNextclade.nf`). The reviewer marks it for a future PR. Nextclade
+      publishes datasets for many viruses, but the pipeline only runs it for
+      SARS-CoV-2, and `build-containers` downloads only the `sars-cov-2`
+      dataset. Natural home: the `annotations` subworkflow (section 4), with
+      the dataset chosen per run rather than baked in at setup.
 
 ### Still needs a reply on GitHub
 
@@ -839,15 +885,84 @@ Deliberately kept out of the nanopore PR.
       but the plot is the figure people quote. The quality filters differ
       too: bamdash counts bases at quality 15 or more, ivar at `base_quality`
       (30).
-- [ ] **Run ILLUMINA under `-profile docker`.** Possible since `77ca0ec`,
-      merged from `main`: every ILLUMINA image is now published on quay.io as
-      a Docker image (`quay.io/wallaulabs/<arch>-<name>:<tag>`, listed in
-      `containers/repositories/`), where before they existed only as Sylabs
-      library SIFs. `params.illumina_containers` still maps each name to a
-      local `.sif`, so the docker profile would need a second map to the
-      quay.io references, by architecture, which `containerSpecs()` would
-      record as `docker_image`, as NANOPORE's are. pangolin and snpEff are
-      built locally as sandboxes and have no published image yet.
+- [ ] **Let Nextflow pull the images, instead of `build-containers`.** Since
+      `77ca0ec`, merged from `main`, every ILLUMINA image except pangolin and
+      snpEff is a Docker image on quay.io
+      (`quay.io/wallaulabs/<arch>-<name>:<tag>`, listed in
+      `containers/repositories/`). Pulling them with `pull_containers.py`
+      into a fixed set of local `.sif` names is now just a slower copy of what
+      Nextflow already does. Given a registry reference with no scheme,
+      Nextflow uses it as is under Docker, and under Singularity/Apptainer it
+      adds `docker://` and converts the image once into `singularity.cacheDir`.
+      `runClair3` already works this way and runs under both engines. What it
+      buys:
+      - `pull_containers.py`, `spython_functions.py` and the SIF naming
+        convention go away.
+      - ILLUMINA runs under `-profile docker` with no second image map, which
+        would otherwise be needed beside the `.sif` paths.
+      - `clair3_container` can drop its `docker://` prefix, and the
+        `replaceFirst` in `nextflow.config`'s `runClair3` directive goes with
+        it.
+
+      Proposed shape:
+      - Keep `params.illumina_containers` as the single declaration, with
+        registry references as values; the manifest reads that map.
+      - Move the per-process selection from `withName:` to labels declared in
+        the modules, with `withLabel:` blocks reading the map. A renamed
+        process then cannot silently lose its `withName:` match and run on the
+        host's tools. `generate_consensus` alone serves five processes.
+
+      What has to be solved first:
+      1. **Architecture.** The images are separate per architecture
+         (`amd64-edirect`, `arm64-edirect`), not one multi-arch manifest, so
+         the config has to choose. A `params.container_arch` defaulting to the
+         JVM's `os.arch` works, but is fragile wherever the launching node and
+         the compute nodes differ. Publishing multi-arch manifests removes the
+         choice. Whether the arm64 images exist on quay.io is unverified.
+      2. **pangolin and snpEff have no published image.** They are built
+         locally as `--fakeroot` sandboxes from `def_files/`. They can stay
+         local paths in the map meanwhile; mixing local paths and registry
+         references works. Publishing them is the real fix, and it settles
+         the writable-filesystem question for snpEff at the same time (section
+         1).
+      3. **`build-containers` does more than pull.** It also downloads the
+         Nextclade dataset into `containers/nextclade_dataset/`, writes
+         `snpEff_DB.catalog` for `checkSnpEffDB`, and checks for
+         `unsquashfs`. These need a new home before the command can go: a
+         process, a file shipped with the pipeline, or a much smaller setup
+         command. The `unsquashfs` check exists only for the sandbox builds.
+      4. **Provenance: pin by digest.**
+         - Tags on quay.io are mutable.
+         - Today the manifest checksums the local `.sif`. In Nextflow's cache,
+           the converted file has a mangled name
+           (`quay.io-wallaulabs-amd64-edirect-1.1.0.img`). Its checksum would
+           not identify the image anyway, since conversion is not
+           byte-reproducible.
+         - Pinning every reference by `@sha256:` digest, as `clair3_container`
+           already is, makes the reference itself the identity on every
+           engine. `containerSpecs()` then records the reference and needs no
+           SIF checksum or `docker image inspect`.
+         - The cost is updating digests when an image is rebuilt. A
+           consistency test like the one `tests/test_container_recipes.py`
+           runs for Clair3 keeps the map and `containers/repositories/` in
+           step.
+      5. **Cache location and offline nodes.**
+         - Without `singularity.cacheDir` (or `NXF_SINGULARITY_CACHEDIR`),
+           Nextflow caches under `work/singularity`, so every fresh work
+           directory pulls everything again. Default it to a persistent,
+           shared directory, e.g. `$projectDir/containers/cache`.
+         - HPC sites with offline compute nodes need a pre-pull step;
+           Nextflow pulls on the launching node, but only when a task first
+           needs the image. A slimmed `build-containers` could do it from
+           `nextflow inspect`.
+         - `singularity.pullTimeout` defaults to 20 minutes, which a large
+           image like pangolin's may exceed.
+         - The conversion writes large temporary files: point
+           `SINGULARITY_TMPDIR`/`APPTAINER_TMPDIR` at a disk with room.
+
+      Ties in with the "modular pulled images" item in section 1: publishing
+      the nanopore base image on quay.io too would make a NANOPORE run need no
+      local build at all.
 - [ ] **Publish through workflow outputs, and retire `--outDir` in favour of
       Nextflow's `outputDir`.** `outputDir` (`-output-dir`) is the root for the
       workflow `output {}` block, which Nextflow documents as "intended to
@@ -1148,13 +1263,16 @@ Items confirmed on a real run through the wrapper say so.
       still follows `NANOPORE.md` by hand. A `--mode NANOPORE` (or `--all`)
       that runs `singularity build` on `Nanopore_baseContainer.sing`, or
       `docker build` on the Dockerfile for `-profile docker`, would close it.
+      Publishing the base image on quay.io would close it too, with nothing
+      to build; see "Let Nextflow pull the images" in section 4.
 - [ ] **Singularity only.** `pull_containers.py`, `build_containers.py` and
       `update-pangolin*` call `singularity` by name, so an Apptainer-only host
       fails, although `-profile apptainer` exists. The pulls themselves no
       longer need Apptainer setup: since `77ca0ec` they use `docker://`, which
       Apptainer supports natively, so the hard-coded `singularity` command is
       what remains. `--profile`'s help lists neither
-      `docker` nor `singularity`.
+      `docker` nor `singularity`. Moot for the pulls once Nextflow pulls the
+      images (section 4); the builds and `update-pangolin*` would remain.
 - [ ] **`build_containers.py` insists on `/usr/local/bin/unsquashfs`**, and its
       advice hard-codes `$HOME/miniconda3/envs/viralflow/bin/unsquashfs`, a
       layout nothing else in the repository sets up.
