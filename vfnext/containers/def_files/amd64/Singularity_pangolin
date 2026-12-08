@@ -23,4 +23,7 @@ From: debian:11
     micromamba install -c bioconda -c conda-forge python=3.11 usher=0.6.2 snakemake-minimal==9.19.0 pangolin=4.4 gofasta ucsc-fatovcf procps-ng git pip
     apt-get clean
     micromamba clean --all --yes
-    rm -rf /var/lib/apt/lists/* /usr/share/man /usr/share/doc /usr/share/locale
+    # apt leaves archives/partial owned by its _apt user, mode 0700; under
+    # --fakeroot that maps to a UID the builder lacks, so the sandbox could
+    # not be listed or deleted without root.
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/partial /usr/share/man /usr/share/doc /usr/share/locale
