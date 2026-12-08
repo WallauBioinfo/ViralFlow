@@ -248,7 +248,6 @@ def compile_output_fls(data_dir, out_dir, depth, virus_tag):
                 # write to multifasta
                 multifas_fl.write(">" + cod + "\n")
                 multifas_fl.write(seq + "\n")
-                # continue
 
                 # -- SET EXPECTED OUTPUT FILES --------------------------------
                 # depth data
@@ -270,8 +269,6 @@ def compile_output_fls(data_dir, out_dir, depth, virus_tag):
                         nxtcl_fl = f"{prfx}depth{depth}.all.fa.nextclade.csv"
 
                     out_fls_lst.append(nxtcl_fl)
-                    # chromosomes
-                    # chrms_fl = f"{path}/chromosomes.report"
 
                 # intrahost
                 ithst_fl = f"{prfx}depth{depth}.fa.bc.intrahost.tsv"
@@ -288,7 +285,6 @@ def compile_output_fls(data_dir, out_dir, depth, virus_tag):
                 out_fls_lst.append(wgs_fl)
 
                 # --- CHECK IF FILES EXIST ------------------------------------
-                # out_fls_lst = [pango_fl, ithst_fl, mut_fl, pcrd_mtrcs_fl]#,depth_fl, chrms_fl]
                 err_dct_ = __check_if_outfls_exist(cod, out_fls_lst, mut_fl)
                 # if any file is missing, skip current sample
                 if len(err_dct_) > 0:
@@ -300,8 +296,6 @@ def compile_output_fls(data_dir, out_dir, depth, virus_tag):
                 if virus_tag == "sars-cov2":
                     # pangolin
                     pango_df_lst.append(__parse_xsv(cod, pango_fl, sep=","))
-                    # chromossomes
-                    # chrms_df_lst.append(__parse_xsv(cod, chrms_fl, sep="\t"))
                     # nextclade
                     nxtcd_df_lst.append(__parse_xsv(cod, nxtcl_fl, sep=";"))
 
@@ -489,7 +483,6 @@ def get_lineages_summary(wgs_csv, outdir, multifasta, virus_tag, pango_csv=None)
             lineage_df = pango_df["lineage"].value_counts()
             lineage_df = lineage_df.rename_axis("lineage")
             lineage_df = lineage_df.rename("count")
-            # lineage_df =  lineage_df.Series.rename(index='lineage')
             lineage_df.to_csv(outdir + "/lineage_summary.csv", index=True)
             LOGGER.info("wrote %slineage_summary.csv", outdir)
             LOGGER.debug("lineage table:\n%s", lineage_df)

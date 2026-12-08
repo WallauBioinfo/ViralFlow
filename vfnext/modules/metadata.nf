@@ -1,14 +1,7 @@
-// Shared shell helpers for the two metadata processes that run on the host
-// rather than inside a container. GNU coreutils is not guaranteed there:
-// `sha256sum` and `stat -Lc` do not exist on macOS/BSD, where the original
-// commands aborted the whole run before any analysis started.
-//
-// These processes cannot simply be containerised. captureContainerMetadata
-// receives the container identity as a value, not a staged path, so the file
-// it must checksum is not visible from inside a container.
-//
-// `wc -c < file` is POSIX and follows symlinks via the shell redirect, giving
-// the same result as `stat -L`. BSD `wc` pads its output, hence the trim.
+// Shell helpers for the metadata processes that run on the host, not in a
+// container (captureContainerMetadata gets the image path as a value, so a
+// container could not see the file). GNU coreutils may be missing there: no
+// sha256sum or `stat -Lc` on macOS/BSD. BSD `wc` pads its output, hence the trim.
 def portableFileMetrics() {
     return '''
 sha256_checksum() {
@@ -127,23 +120,16 @@ process captureContainerMetadata {
             size='NA'
             ;;
         docker_image)
-            # Asked of the Docker daemon on the host, which is where this task
-            # runs: it has no container of its own. Pull first when the image is
-            # absent, since nothing orders this task after the ones that make
-            # Docker fetch it, and on a fresh machine it can run first. A local
-            # build such as the nanopore base image cannot be pulled, and then
-            # this fails the way a missing SIF does.
+            # Pull when absent: nothing orders this task after the ones that
+            # make Docker fetch the image.
             if ! docker image inspect '${container_identity}' > /dev/null 2>&1; then
                 if ! docker pull --quiet '${container_identity}' > /dev/null; then
                     echo "Docker image is not available locally and could not be pulled: ${container_identity}" >&2
                     exit 1
                 fi
             fi
-            # The image ID Docker reports, not a file checksum as for a SIF. Which
-            # digest that is depends on the image store: the configuration digest
-            # with Docker's classic store, the manifest digest with the
-            # containerd store - there, an image pulled by digest reports that
-            # same digest. Either identifies the image content.
+            # The image ID, not a file checksum: the config digest with Docker's
+            # classic store, the manifest digest with containerd.
             checksum=\$(docker image inspect --format '{{.Id}}' '${container_identity}')
             checksum=\${checksum#sha256:}
             size=\$(docker image inspect --format '{{.Size}}' '${container_identity}')

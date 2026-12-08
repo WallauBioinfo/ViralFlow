@@ -189,9 +189,8 @@ class Clair3PinTests(unittest.TestCase):
 INTRAHOST_SCRIPT = PROJECT_ROOT / "vfnext" / "bin" / "intrahost.py"
 RUFF_CONFIG = PROJECT_ROOT / "ruff.toml"
 
-# The Python that intrahost_analysis:1.1.0.sif ships, from the def file that
-# built it (vfnext/containers/def_files/intrahost_analysis.def at 5780713,
-# deleted in c2be157 when the images moved to the Sylabs library).
+# The Python that intrahost_analysis:1.1.0.sif ships, per the (since deleted)
+# def file that built it.
 INTRAHOST_CONTAINER_PYTHON = "py38"
 
 

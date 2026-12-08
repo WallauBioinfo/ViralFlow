@@ -8,14 +8,10 @@ nextflow_workflow {
 
         when {
             params {
-                // base_container is deliberately not set here. It already
-                // defaults to containers/baseContainer.sif, and pinning it in
-                // this block would override whatever profile is active,
-                // preventing the test from running under -profile docker.
-                //
-                // Pinned by digest so the truth values are tied to one exact
-                // image. Must match the clair3 row in expected_containers.tsv;
-                // the assertions below cross-check the two.
+                // base_container is not set: it would override the active
+                // profile and break -profile docker.
+                // Clair3 is pinned by digest so the truth values are tied to one
+                // image; must match the clair3 row in expected_containers.tsv.
                 clair3_container = "docker://hkubal/clair3@sha256:1430f7b520674bb282b5a1ba165e8555b012df67b9cdb22ff3d48f26cf1474a3"
                 clair3_chunk_size = 10000
                 clair3_qual = 10
@@ -46,9 +42,8 @@ nextflow_workflow {
 
         then {
             assert workflow.success
-            // runFaidx, runPorechop, runMinimap2, runClair3, runBcftools,
-            // runBcftoolsConsensus, runNanoporeSummary. Neither optional
-            // step runs here: primersBED is unset and trimLen is 0.
+            // Seven core processes; the optional primer and trimLen steps
+            // do not run (primersBED unset, trimLen 0).
             assert workflow.trace.succeeded().size() == 7
 
             def fixtureDir = path(
@@ -71,35 +66,19 @@ nextflow_workflow {
                 assert sha256(path("${fixtureDir}/${fields[1]}")) == fields[0]
             }
 
-            // expected_containers.tsv records the images the truth values were
-            // generated with.
-            //
-            // The base container is built locally from Nanopore_baseContainer.sing,
-            // and that build is not reproducible byte for byte: %post runs an
-            // unpinned apt-get install and clones Porechop_ABI and bamUtil from
-            // their default branches, and SIF images embed build metadata. Two
-            // people building from the same definition get different checksums,
-            // so its sha256 is recorded as NA and only its presence is asserted.
-            // The checksum of the image that actually ran is captured at runtime
-            // in RUN_METADATA/container_manifest.tsv, which is where that
-            // provenance belongs.
+            // The locally built base image is not reproducible byte for byte,
+            // so its sha256 is NA; the image that ran is checksummed at runtime
+            // in RUN_METADATA/container_manifest.tsv.
             def containerRows = path(
                 "${fixtureDir}/expected_containers.tsv"
             ).readLines().drop(1).collect { it.split("\t") }
 
             def baseContainer = containerRows.find { it[0] == "nanopore_base" }
             assert baseContainer[2] == "NA"
-            // No filesystem check on the base container: it is a local SIF
-            // under Singularity but an image reference under -profile docker,
-            // and params inside a then block reflects only this test's own
-            // params block, so there is nothing reliable to resolve a path
-            // from. The workflow reaching this point already proves whichever
-            // base container the active profile selected was usable.
+            // No file check: under -profile docker it is not a local path.
 
-            // Clair3 is pulled, so it can be pinned. The digest is declared in two
-            // independent places - this test's params block and the fixture row -
-            // and regenerating the fixture against a new image requires updating
-            // both. Also assert the pin is a digest, not a mutable tag.
+            // Regenerating the fixture for a new image means updating both the
+            // params block and this row; the pin must be a digest, not a tag.
             def clair3Container = containerRows.find { it[0] == "clair3" }
             assert clair3Container[1] == "docker://hkubal/clair3@sha256:${clair3Container[2]}"
             assert clair3Container[1] == params.clair3_container
@@ -136,6 +115,7 @@ nextflow_workflow {
             }
             def truthSequence = fastaSequence(path("${fixtureDir}/truth.fasta"))
             def expectedConsensus = truthSequence.toList()
+            // truth.fasta lacks the 3 bases deleted by the 21990 TTTA>T variant.
             maskedPositions.each { referenceIndex ->
                 def deletedBefore = referenceIndex > 21989 ? 3 : 0
                 def truthIndex = referenceIndex - deletedBefore
@@ -169,19 +149,13 @@ nextflow_workflow {
         }
     }
 
-    // The reads are error-free, so every designed variant is called PASS at
-    // the default clair3_qual of 10 and no LowQual call ever reaches the test
-    // above. Raising clair3_qual makes the pinned Clair3 produce real ones:
-    // its QUALs for the five variants are 33.41 (241), 23.62 (3037), 27.89
-    // (14408), 21.32 (21990) and 24.82 (23403), so at 30 only position 241
-    // stays PASS. The other four were written into the consensus regardless
-    // until runBcftools required FILTER="PASS".
+    // The pinned Clair3 gives QUALs 33.41 (241), 23.62 (3037), 27.89 (14408),
+    // 21.32 (21990) and 24.82 (23403), so at clair3_qual = 30 only 241 is PASS.
     test("Should leave Clair3's LowQual calls out of the consensus") {
 
         when {
             params {
-                // Clair3 is left to tests/nextflow.config's pin, as in
-                // nanopore-no-reads.nf.test, rather than repeating the digest.
+                // The Clair3 image comes from tests/nextflow.config.
                 clair3_chunk_size = 10000
                 clair3_qual = 30
                 clair3_model = "r941_prom_sup_g5014"
@@ -219,9 +193,7 @@ nextflow_workflow {
                 .collect { line -> line.split("\t")[[1, 3, 4, 6]] }
             assert keptVariants == [["241", "C", "T", "PASS"]]
 
-            // The reference with only 241 C>T applied, masked where the
-            // default run masks. No deletion is applied, so reference and
-            // consensus coordinates stay aligned throughout.
+            // Only 241 C>T applied and no deletion, so coordinates stay aligned.
             def fastaSequence = { fastaPath ->
                 fastaPath.readLines()
                     .findAll { !it.startsWith(">") }

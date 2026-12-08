@@ -25,8 +25,7 @@ process prepareFixtureBam {
     """
 }
 
-// nf-test cannot read BAM, so render the clipped alignment as text for the
-// assertions.
+// nf-test cannot read BAM, so render the clipped alignment as text.
 process dumpSam {
     label "NP_basecontainer"
     tag "${meta.id}"

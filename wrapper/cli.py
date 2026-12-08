@@ -45,10 +45,9 @@ class NanoporeOption(NamedTuple):
     callback: Any = None
 
 
-# One option per NANOPORE parameter. Each defaults to None and is forwarded only
-# when given, so nextflow.config stays the single source of these defaults; the
-# `default` column is what --help shows, and tests/test_wrapper_nanopore.py fails
-# if it stops matching nextflow.config.
+# One option per NANOPORE parameter, forwarded only when given so that
+# nextflow.config owns the defaults. tests/test_wrapper_nanopore.py checks the
+# `default` column against nextflow.config.
 NANOPORE_OPTIONS = (
     NanoporeOption(
         "--clair3-model",
@@ -413,8 +412,7 @@ def run(
     All parameters have sensible defaults from nextflow.config.
     A parameter file is authoritative and cannot be combined with --mode.
     """
-    # Only the options the user gave: an unset one leaves nextflow.config's
-    # default in force rather than repeating it here.
+    # Forward only the options the user gave; nextflow.config holds the defaults.
     nanopore_given = {
         param: value for param, value in nanopore_options.items() if value is not None
     }
@@ -511,9 +509,8 @@ def run(
     default=200,
     help="Minimum length of the reads to write on output fastq files, default: 200",
 )
-# No maximum by default. It used to be 500, which kept ~400 bp amplicon runs
-# but dropped every read of a ~1200 bp amplicon scheme and nearly every read
-# of a whole-genome run, while reporting success.
+# No maximum by default: a fixed cap silently drops long-amplicon and
+# whole-genome reads.
 @click.option(
     "--max-len",
     type=int,

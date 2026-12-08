@@ -7,11 +7,8 @@ include { writeMappedReadsEnabled } from '../modules/param_helpers.nf'
 workflow GENPLOTS {
     take:
         bamsCh // meta, bam_file, bai_file, is_paired_end
-        // The mode's consensus depth threshold, for the coverage plot's stats:
-        // params.depth for ILLUMINA, params.np_min_depth for NANOPORE. Taken
-        // from the caller rather than read here, because the two modes name it
-        // differently and plotting ILLUMINA's `depth` over a NANOPORE run
-        // reported recovery at a threshold its consensus never used.
+        // the mode's consensus depth (params.depth or params.np_min_depth);
+        // passed in because the two modes name it differently
         coverageThreshold
     main:
     // Create sub-channels for each process type

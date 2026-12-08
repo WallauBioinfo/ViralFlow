@@ -1,5 +1,4 @@
 process runClair3{
-    // Define the process parameters
     publishDir { "${params.outDir}/${meta.id}_results/" }, mode: 'copy', overwrite: true
     tag "${meta.id}"
     // container is set from params.clair3_container in nextflow.config
@@ -7,8 +6,7 @@ process runClair3{
     input:
         tuple val(meta), path(bam), path(bai)
         path(ref)
-        // Staged beside the reference so htslib finds it as <ref>.fai. Built
-        // once by runFaidx rather than in every task here.
+        // staged beside the reference so htslib finds it as <ref>.fai
         path(ref_fai)
         val(chunk_size) // 10000
         val(qual) // 10

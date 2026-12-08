@@ -26,7 +26,7 @@ include {
 workflow {
 
 /*
-* ANSI escape codes to color output messages, get date to use in results folder name
+* ANSI escape codes to color output messages
 */
 def ANSI_GREEN = "\033[1;32m"
 def ANSI_RED = "\033[1;31m"
@@ -123,8 +123,7 @@ log.info """
     ? referenceMetadataChannel("referenceGff", refGff)
     : channel.empty()
 
-  // Both modes clip primers when a BED is supplied, so both record it as a run
-  // input.
+  // Both modes clip primers when a BED is given, so both record it.
   primerMetadataCh = params.primersBED
     ? channel.of(
         tuple(

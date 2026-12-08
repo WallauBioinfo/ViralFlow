@@ -33,11 +33,8 @@ nextflow_pipeline {
         }
     }
 
-    // A FASTQ can be non-empty on disk and still hold no reads - gzip of
-    // nothing is 20 bytes - which slipped past the zero-byte check. Downstream,
-    // Porechop_ABI then aborted with "Unable to build graph" and took every
-    // other sample in the run with it. All three read-less forms must be named
-    // in one report, and the valid sample beside them must not be.
+    // A FASTQ can be non-empty on disk and hold no reads (gzip of nothing is
+    // 20 bytes); Porechop_ABI aborts the whole run on one.
     test("Rejects FASTQ files that hold no reads") {
         when {
             params {
@@ -48,7 +45,6 @@ nextflow_pipeline {
         }
         then {
             assert workflow.failed
-            // Rejected before any task is submitted, Porechop included.
             assert workflow.trace.tasks().isEmpty()
             assert workflow.stdout.any {
                 it.contains('sample-sheet row 2 fastq_1: FASTQ contains no reads') &&
@@ -58,8 +54,6 @@ nextflow_pipeline {
                 it.contains('sample-sheet row 3 fastq_1: FASTQ contains no reads') &&
                     it.contains('blank_lines.fastq')
             }
-            // A .gz that is not gzip gets a validation message, not a stack
-            // trace from deep inside the reader.
             assert workflow.stdout.any {
                 it.contains('sample-sheet row 4 fastq_1: FASTQ cannot be read as gzip') &&
                     it.contains('not_gzip.fastq.gz')
@@ -159,9 +153,7 @@ nextflow_pipeline {
         }
     }
 
-    // _R1 marks a mate only in ILLUMINA. A Nanopore file that happens to be
-    // named *_R1.fastq is one single-end sample, named after the whole file
-    // as any other single file is.
+    // _R1 marks a mate only in ILLUMINA.
     test("Discovers a lone _R1 file as a Nanopore sample") {
         when {
             params {
@@ -178,8 +170,7 @@ nextflow_pipeline {
         }
     }
 
-    // A complete pair in NANOPORE mode is most likely Illumina data given the
-    // wrong --mode, so it is refused rather than run as two samples.
+    // Most likely Illumina data given the wrong --mode.
     test("Rejects an _R1/_R2 pair in NANOPORE mode") {
         when {
             params {

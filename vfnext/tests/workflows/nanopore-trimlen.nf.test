@@ -4,10 +4,8 @@ nextflow_function {
     script "modules/param_helpers.nf"
     function "normalizeTrimLen"
 
-    // A value passed as --trimLen on the command line reaches the workflow as a
-    // String, while the nextflow.config default is an Integer. Comparing them
-    // aborted the run before any task was submitted, so these pin that both
-    // spellings normalize to the same Integer.
+    // A --trimLen from the command line arrives as a String; the config
+    // default is an Integer.
 
     test("Should accept an Integer, as nextflow.config supplies it") {
 

@@ -110,7 +110,6 @@ nextflow_workflow {
             def rows = workflow.out.rows.collect { row ->
                 path(row).readLines()[0].split("\t", -1)
             }
-            // Every row must carry all five columns.
             assert rows.every { fields -> fields.size() == 5 }
 
             def byName = rows.collectEntries { fields -> [(fields[0]): fields] }
@@ -146,11 +145,7 @@ nextflow_workflow {
         then {
             assert workflow.success
 
-            // GENPLOTS runs after NANOPORE, but in NANOPORE mode all three of
-            // its processes use the base image (configs/containers.config), so
-            // no ILLUMINA image belongs here. They did once, when GENPLOTS ran
-            // in generate_plots and generate_consensus, which is also why a
-            // NANOPORE run used to need the ILLUMINA images built.
+            // In NANOPORE mode GENPLOTS uses the base image too.
             def names = workflow.out.containerSpecsCh.collect { spec -> spec[0] }
             assert names.toSorted() == ["clair3", "nanopore_base"]
         }
@@ -175,8 +170,7 @@ nextflow_workflow {
             assert byName.keySet() == ["nanopore_base", "clair3"] as Set
             assert byName.values().every { spec -> spec[1] == "docker_image" }
 
-            // The tag as given. As a local SIF it became the path
-            // <launchDir>/viralflow/nanopore-base:2.0.0a1, which does not exist.
+            // The tag as given, not resolved to a local path.
             assert byName.nanopore_base[2] == "viralflow/nanopore-base:2.0.0a1"
             // The reference Docker accepts: no docker:// prefix.
             assert byName.clair3[2] ==~ /hkubal\/clair3@sha256:[0-9a-f]{64}/
@@ -199,9 +193,8 @@ nextflow_workflow {
 
             def byTool = workflow.out.toolSpecsCh
                 .collectEntries { spec -> [(spec[1]): spec] }
-            // captureToolVersion runs each command in this container. With the
-            // docker:// prefix left on, Docker refused to start it:
-            // "invalid reference format", exit 125.
+            // captureToolVersion runs each command in this container, and
+            // Docker rejects the docker:// prefix.
             assert byTool.values().every { spec -> !spec[3].contains("://") }
             assert byTool.clair3[3] ==~ /hkubal\/clair3@sha256:[0-9a-f]{64}/
             assert byTool.samtools[3] == "viralflow/nanopore-base:2.0.0a1"
@@ -225,20 +218,8 @@ nextflow_workflow {
             def specs = workflow.out.containerSpecsCh
             def byName = specs.collectEntries { spec -> [(spec[0]): spec] }
 
-            // runIntraHostScript briefly ran from a registry image because it
-            // had no container at all before this branch. It shares
-            // runReadCounts' container instead, so there is nothing extra to
-            // declare here - but that only holds while no ILLUMINA process
-            // reaches for a registry again, which is what this asserts.
-            //
-            // Local, but not necessarily a .sif: localContainerSpec() picks the
-            // kind by asking whether the path is a directory *at runtime*, and
-            // build_containers.py builds pangolin and snpeff with --sandbox, so
-            // those two are local_sandbox on any machine that has actually run
-            // it. Asserting local_sif for all of them held only where the
-            // ILLUMINA images are absent - a fresh checkout, and CI, which
-            // builds nothing but the nanopore image - and failed on a
-            // provisioned ILLUMINA machine, which is the wrong way round.
+            // Either kind: build_containers.py builds pangolin and snpeff with
+            // --sandbox, and localContainerSpec() checks for a directory at runtime.
             assert specs.every { spec -> spec[1] in ["local_sif", "local_sandbox"] }
             assert specs.every { spec -> !spec[2].contains("://") }
 
@@ -265,12 +246,10 @@ nextflow_workflow {
             def specs = workflow.out.toolSpecsCh
             assert specs.every { spec -> spec.size() == 4 }
 
-            // Position 0 is the mode, 1 the tool, 2 the version command, 3 the
-            // container. Each assertion fails if the fields are reordered.
+            // Fields: mode, tool, version command, container.
             assert specs.every { spec -> spec[0] == "NANOPORE" }
-            // nf-test sorts channel emissions, so compare as a set. bamutil is
-            // absent because trimLen defaults to 0 and runBamUtils therefore
-            // never runs; the test below covers the enabled case.
+            // nf-test sorts channel emissions, so compare sorted. No bamutil:
+            // trimLen defaults to 0.
             assert specs.collect { spec -> spec[1] }.toSorted() == [
                 "bamdash", "bcftools", "clair3", "minimap2", "porechop_abi", "samtools"
             ]
@@ -290,9 +269,7 @@ nextflow_workflow {
             params {
                 mode = "NANOPORE"
                 base_container = "${projectDir}/tests/data/bcftools/ref.fa"
-                // A String, as the command line delivers it: the gate reads the
-                // same normalizeTrimLen the workflow uses to decide whether
-                // runBamUtils runs, so both agree on what "enabled" means.
+                // A String, as the command line delivers it.
                 trimLen = "30"
             }
         }
@@ -305,15 +282,10 @@ nextflow_workflow {
 
             assert byTool.containsKey("bamutil")
             assert byTool.bamutil[0] == "NANOPORE"
-            // bamUtil has no --version flag, so the other tools' pattern does
-            // not apply: `bam` alone exits 255 without printing one, and
-            // `bam help` puts it on the second line. sed, not head, because
-            // `bam help` keeps writing and an early close exits 141 under
-            // pipefail - which captureToolVersion would record as a failure.
+            // bamUtil has no --version; see toolSpecs() in metadata_helpers.nf.
             assert byTool.bamutil[2] == "bam help 2>&1 | sed -n 2p"
             assert byTool.bamutil[3].endsWith("/tests/data/bcftools/ref.fa")
 
-            // The trimming tool is the only addition; nothing else changes.
             assert specs.collect { spec -> spec[1] }.toSorted() == [
                 "bamdash", "bamutil", "bcftools", "clair3", "minimap2", "porechop_abi", "samtools"
             ]

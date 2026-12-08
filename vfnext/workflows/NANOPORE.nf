@@ -25,44 +25,32 @@ workflow NANOPORE {
     runMinimap2(readsCh, ref)
     bamsCh = runMinimap2.out // tuple (meta, sorted_bam, bai)
 
-    // optional primer clipping (samtools ampliconclip)
-    //
-    // Off unless --primersBED is supplied, which matches ILLUMINA. When it is
-    // supplied the clipped BAM replaces the raw alignment for everything
-    // downstream, so variant calling, the depth used for masking and the
-    // consensus all see primer-free reads. Leaving it out of only some of those
-    // would make the consensus disagree with the variants it was built from.
+    // optional primer clipping (samtools ampliconclip), as in ILLUMINA.
+    // The clipped BAM feeds everything downstream, so the consensus agrees
+    // with the variants it was built from.
     if (params.primersBED) {
         runAmpliconClip(bamsCh, file(params.primersBED))
         bamsCh = runAmpliconClip.out.bams
     }
 
-    // optional read-end trimming (bamUtil trimBam)
-    //
-    // Off while trimLen is 0, its default. ILLUMINA applies the same parameter
-    // in fastp, before alignment; there is no equivalent FASTQ step here, so
-    // NANOPORE trims the aligned BAM instead. Runs after primer clipping so the
-    // trim removes bases beyond the primers rather than eating into the region
-    // ampliconclip is about to look for.
+    // optional read-end trimming (bamUtil trimBam), off while trimLen is 0.
+    // ILLUMINA trims in fastp; there is no FASTQ step here, so trim the BAM,
+    // after primer clipping so ampliconclip still finds the primers.
     def trim_len = normalizeTrimLen(params.trimLen)
     if (trim_len > 0) {
         runBamUtils(bamsCh, trim_len)
         bamsCh = runBamUtils.out.bams
     }
 
-    // index the reference once, not inside every Clair3 task
-    //
-    // There is a single reference per run, so runFaidx emits one .fai and
-    // Nextflow broadcasts it across the per-sample BAM channel. No .first() or
-    // .collect() is needed, and adding one would be actively wrong if the
-    // reference ever became per-sample: it would silently pin every sample to
-    // the first index instead of failing.
+    // index the reference once, not inside every Clair3 task. The single .fai
+    // is broadcast to every sample. Adding .first() or .collect() would pin all
+    // samples to one index if the reference ever became per-sample.
     runFaidx(ref)
 
     // do variant calling (clair3)
     runClair3(bamsCh, ref, runFaidx.out.fai, params.clair3_chunk_size, params.clair3_qual, params.mapping_quality, params.clair3_model)
 
-    // normlalize indes and filter variants (bcftools)
+    // normalize indels and filter variants (bcftools)
     runBcftools(runClair3.out, ref, params.af_threshold)
 
     bamsCh

@@ -3,11 +3,8 @@ nextflow_workflow {
     script "tests/integration/nanopore-truth.nf"
     workflow "NANOPORE_TRUTH"
 
-    // Every other nanopore test runs a single sample, so nothing else would
-    // catch a per-sample channel being wired as if it were per-run. The
-    // reference index is the case in point: runFaidx builds it once and
-    // Nextflow broadcasts it, but a stray .collect() or a mispaired join would
-    // either pin every sample to one input or deadlock waiting for a second.
+    // The only multi-sample nanopore test: catches per-run vs per-sample
+    // channel wiring mistakes (e.g. around the shared reference index).
     test("Should run every sample against a reference indexed once") {
         when {
             params {
@@ -39,7 +36,6 @@ nextflow_workflow {
                 workflow.trace.succeeded().findAll { task -> task.name.contains(name) }.size()
             }
 
-            // One index for the run, and every per-sample step for each sample.
             assert ran("runFaidx") == 1 : "runFaidx ran ${ran('runFaidx')} times, expected 1"
             assert ran("runClair3") == 2 : "runClair3 ran ${ran('runClair3')} times, expected 2"
             assert ran("runPorechop") == 2
@@ -47,7 +43,6 @@ nextflow_workflow {
             assert ran("runBcftoolsConsensus") == 2
             assert ran("runNanoporeSummary") == 2
 
-            // Both samples produced their own consensus and summary.
             assert workflow.out.consensus.size() == 2
             assert workflow.out.summary.size() == 2
             assert workflow.out.consensus.collect { it[0].id }.toSorted() ==

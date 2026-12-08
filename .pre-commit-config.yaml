@@ -35,10 +35,8 @@ repos:
         language: system
         files: ^vfnext/.*\.(nf|config)$
 
-      # intrahost.py runs inside a container pinning Python 3.8, and the
-      # formatter has already broken that once by rewriting a `with` into the
-      # 3.10+ parenthesized form. ruff.toml pins the target version for the
-      # file; this is the check that the pin is actually holding.
+      # intrahost.py runs under Python 3.8 in its container; this checks that
+      # the ruff.toml target-version pin keeps the formatter from breaking it.
       - id: intrahost-py38
         name: intrahost.py parses under its container's Python
         entry: >-

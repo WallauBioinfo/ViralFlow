@@ -57,11 +57,9 @@ def build_containers(root_path, arch: str):
     )
 
 
-# Parameters that only NANOPORE mode reads, by their nextflow.config names. The
-# params-file parser accepts them and the CLI exposes one option for each
-# (wrapper.cli.NANOPORE_OPTIONS); tests/test_wrapper_nanopore.py keeps the two
-# in step. Their defaults live in nextflow.config alone: the wrapper forwards a
-# value only when the user gave one.
+# Parameters only NANOPORE mode reads, by their nextflow.config names. Each has
+# a CLI option in wrapper.cli.NANOPORE_OPTIONS; tests/test_wrapper_nanopore.py
+# keeps the two in step.
 NANOPORE_PARAMS = (
     "clair3_model",
     "clair3_qual",

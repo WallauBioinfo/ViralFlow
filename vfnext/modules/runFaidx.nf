@@ -19,9 +19,6 @@ process runFaidx {
 
 /*
 Indexes the reference once per run, rather than inside every Clair3 task.
-
-Deliberately separate from modules/genFaIdx.nf, which does the same thing for
-ILLUMINA: configs/containers.config maps genFaIdx to the generate_consensus SIF,
-which the nanopore container set does not build, so sharing it would fail under
--profile docker and for anyone who has only built the nanopore base container.
+Separate from genFaIdx.nf, which runs in ILLUMINA's generate_consensus image
+(configs/containers.config); NANOPORE should not need that image.
 */

@@ -64,17 +64,10 @@ def metadataFailureMessage(workflow) {
     safeMetadataValue { -> workflow.errorMessage } ?: safeMetadataValue { -> workflow.errorReport }
 }
 
-// Where Nextflow writes one of its own reports - `trace`, `report` or
-// `timeline` - as the session resolved it, or null when that report is off.
-//
-// Read from the session rather than derived from params.outDir, because the two
-// can disagree. nextflow.config builds these paths from params.outDir while it
-// is parsed, before a -c config is merged, so an outDir set there moves every
-// other output but not these three. -with-report, -with-timeline and
-// -with-trace move them anywhere; nf-test always does so for the trace. A
-// manifest that assumed outDir would name files that are not there.
-//
-// A relative path is resolved against the launch directory, as Nextflow does.
+// Where Nextflow writes its `trace`, `report` or `timeline`, or null when off.
+// Read from the session, not derived from params.outDir: nextflow.config builds
+// these paths before a -c config is merged, and the -with-* options can move
+// them anywhere.
 def nextflowReportPath(workflow, scope) {
     safeMetadataValue { ->
         def options = nextflow.Global.session.config[scope] as Map
@@ -84,15 +77,8 @@ def nextflowReportPath(workflow, scope) {
     }
 }
 
-// The executor Nextflow runs a process on when the process does not choose its
-// own, resolved the way Nextflow resolves it (ExecutorFactory.getExecutorName,
-// as of 26.04.6): process.executor, then executor.name, then the NXF_EXECUTOR
-// environment variable, then local. -process.executor=... on the command line
-// sets the first. A withName or withLabel selector can still send one process
-// elsewhere; no ViralFlow configuration does.
-//
-// Read from the session config rather than guessed from the profile name,
-// which recorded any executor but PBS as local.
+// The default executor, resolved as Nextflow does: process.executor, then
+// executor.name, then NXF_EXECUTOR, then local.
 def configuredExecutor() {
     safeMetadataValue { ->
         def config = nextflow.Global.session.config
@@ -139,9 +125,7 @@ def writeRunManifest(workflow, params, configuredOutputDir, status, failureMessa
             os_version: System.getProperty('os.version'),
             architecture: System.getProperty('os.arch'),
             executor: configuredExecutor(),
-            // The engine Nextflow actually ran tasks with, not a guess from the
-            // profile name: that recorded every -profile docker run as
-            // singularity. Null when no container engine is enabled.
+            // The engine actually in use, not guessed from the profile name.
             container_engine: safeMetadataValue { -> workflow.containerEngine }
         ],
         paths: [
@@ -191,10 +175,8 @@ def writeRunManifest(workflow, params, configuredOutputDir, status, failureMessa
     )
 }
 
-// Build checksum records for a reference input channel. Shared by main.nf and
-// the metadata tests so the tests exercise the production path rather than a
-// copy of it. file() normalises the value: callers may hand over a Path or a
-// raw parameter string, and null entries are dropped for optional inputs.
+// Shared by main.nf and the metadata tests, so the tests exercise the
+// production path. file() accepts a Path or a raw parameter string.
 def referenceMetadataChannel(role, source) {
     source
         .filter { value -> value != null }
@@ -219,19 +201,14 @@ def remoteContainerSpec(name, uri) {
     [name: name, kind: 'remote_uri', identity: uri]
 }
 
-// The reference a container engine accepts for an image. Singularity and
-// Apptainer need the docker:// prefix on a registry image; the Docker engine
-// rejects it ("invalid reference format"). Strip it for Docker only - the rule
-// the runClair3 directive in nextflow.config applies, which a config file
-// cannot share by calling this function.
+// Singularity/Apptainer need the docker:// prefix on a registry image; Docker
+// rejects it. The runClair3 directive in nextflow.config applies the same rule.
 def engineImageReference(reference, engine) {
     def value = reference.toString()
     engine == 'docker' ? value.replaceFirst(/^docker:\/\//, '') : value
 }
 
-// An image the Docker daemon resolves: a tag or digest reference, never a file.
-// base_container is one under -profile docker (viralflow/nanopore-base:...),
-// and recording it as a local SIF turned the tag into a path that does not exist.
+// A tag or digest the Docker daemon resolves, never a local file.
 def dockerImageSpec(name, reference) {
     [name: name, kind: 'docker_image', identity: engineImageReference(reference, 'docker')]
 }
@@ -240,13 +217,9 @@ def toolSpec(mode, name, command, containerValue) {
     [mode: mode, tool: name, command: command, container: containerValue.toString()]
 }
 
-// The channel builders below own the spec-map -> tuple mapping. captureToolVersion
-// and captureContainerMetadata read those tuples positionally, so keeping the
-// mapping in one place is what lets a test pin the field order.
-//
-// engine is the container engine actually in use: main.nf passes
-// workflow.containerEngine. An argument rather than read here so a test can pin
-// it; the suite runs under -profile docker in CI and singularity elsewhere.
+// These builders own the spec-map -> tuple field order, which
+// captureToolVersion and captureContainerMetadata read positionally.
+// engine is workflow.containerEngine, passed in so a test can pin it.
 def containerSpecChannel(params, engine) {
     channel.fromList(
         containerSpecs(params, engine).collect { spec ->
@@ -263,9 +236,7 @@ def toolSpecChannel(params, workflow, engine) {
     )
 }
 
-// Resolves an image by the name configs/containers.config declares it under.
-// Failing loudly on an unknown name is the point: the alternative is a manifest
-// that omits an image, or names one the run never used.
+// Fails on an unknown name rather than writing a manifest that omits an image.
 def illuminaContainerSpec(params, name) {
     def image = (params.illumina_containers ?: [:])[name]
     if (!image) {
@@ -278,9 +249,6 @@ def containerSpecs(params, engine) {
     def specs = []
     if (params.mode == 'NANOPORE') {
         if (engine == 'docker') {
-            // Both are references the Docker daemon resolves, not files: the
-            // docker profile sets base_container to an image tag, and Clair3 is
-            // pulled by digest.
             specs << dockerImageSpec('nanopore_base', params.base_container)
             specs << dockerImageSpec('clair3', params.clair3_container)
         }
@@ -288,17 +256,11 @@ def containerSpecs(params, engine) {
             specs << localContainerSpec('nanopore_base', params.base_container)
             specs << remoteContainerSpec('clair3', params.clair3_container)
         }
-        // These two are the whole list: GENPLOTS runs after NANOPORE too, but
-        // in NANOPORE mode its processes use the base image (see
-        // configs/containers.config). An ILLUMINA image listed here would be
-        // one the run never started.
+        // GENPLOTS uses the base image in NANOPORE mode (configs/containers.config).
     }
     else if (params.mode == 'ILLUMINA') {
-        // Names, not paths: the paths live in params.illumina_containers, which
-        // the process directives read too, so the manifest cannot drift from
-        // the images the run actually used. What stays here is which of those
-        // images a given run reaches for, since that depends on the parameters
-        // below rather than on the configuration.
+        // Names, not paths: params.illumina_containers holds the paths the
+        // process directives also read, so the manifest cannot drift from them.
         def names = [
             'edirect',
             'generate_consensus',
@@ -333,25 +295,16 @@ def toolSpecs(params, workflow, engine) {
             toolSpec('NANOPORE', 'samtools', 'samtools --version | head -n 1', base),
             toolSpec('NANOPORE', 'bcftools', 'bcftools --version | head -n 1', base),
             toolSpec('NANOPORE', 'clair3', 'run_clair3.sh -v ', clair3),
-            // Draws the GENPLOTS coverage plot, which every run executes in the
-            // base image. GENPLOTS' samtools is the one already listed above.
+            // GENPLOTS coverage plot.
             toolSpec('NANOPORE', 'bamdash', 'bamdash --version', base)
         ]
-        // Only when --trimLen asks for it, from the same rule NANOPORE.nf uses
-        // to decide whether runBamUtils runs at all. Listing it unconditionally
-        // would report a tool that never touched the reads; omitting it when
-        // trimming is on leaves the step that rewrote every alignment out of the
-        // provenance record.
-        //
-        // bamUtil has no --version flag: `bam` alone exits 255 without printing
-        // one, and `bam help` puts it on the second line. sed rather than head
-        // because `bam help` keeps writing afterwards, and head closing the pipe
-        // early makes the command exit 141 under pipefail.
+        // Same rule NANOPORE.nf uses to run runBamUtils. bamUtil has no
+        // --version; `bam help` prints it on line 2. sed, not head: head closing
+        // the pipe early makes the command exit 141 under pipefail.
         if (normalizeTrimLen(params.trimLen) > 0) {
             specs << toolSpec('NANOPORE', 'bamutil', 'bam help 2>&1 | sed -n 2p', base)
         }
-        // samtools already covers --primersBED: ampliconclip is a samtools
-        // subcommand, so that option adds no tool of its own.
+        // --primersBED adds no tool: ampliconclip is a samtools subcommand.
         return specs
     }
 

@@ -25,13 +25,9 @@ def canonicalPath(java.nio.file.Path baseDir, String rawPath) {
   candidate.toAbsolutePath().normalize()
 }
 
-// A FASTQ can be non-empty on disk and still hold no reads: gzip of nothing is
-// 20 bytes, and a barcode that demultiplexed nothing looks exactly like that.
-// The zero-byte check below cannot see it, and downstream Porechop_ABI aborts
-// on such input ("Unable to build graph"), failing every other sample in the
-// run with it. Returns a problem description, or null when a read is present.
-// Stops at the first non-blank line, so a 10 GB FASTQ costs no more than a
-// 10-byte one; it does not validate the FASTQ format itself.
+// Returns a problem description, or null when the FASTQ holds a read. An empty
+// gzip is 20 bytes, so the zero-byte check misses it, and Porechop_ABI aborts
+// the whole run on it. Reads only up to the first non-blank line.
 def fastqReadProblem(java.nio.file.Path path) {
   def gzipped = path.fileName.toString().toLowerCase().endsWith('.gz')
   try {
@@ -199,10 +195,8 @@ def parseLegacyDirectory(String inDir, String mode) {
     if (mates['1'] && mates['2']) {
       rows << [sample_id: sampleId, fastq_1: mates['1'], fastq_2: mates['2'], metadata: [:], location: "legacy sample ${sampleId}"]
     }
-    // _R1/_R2 marks a mate only in ILLUMINA. In NANOPORE a lone file named
-    // *_R1.fastq is a sample like any other. A complete pair stays a pair
-    // above, which validateCanonicalRows rejects in NANOPORE mode: it is most
-    // likely Illumina data given the wrong --mode.
+    // _R1/_R2 marks a mate only in ILLUMINA; in NANOPORE a lone *_R1 file is a
+    // plain sample (a complete pair is rejected later, as likely wrong --mode).
     else if (mode == 'NANOPORE') singles.addAll(mates.values())
     else error "Legacy input sample '${sampleId}' has an orphan Illumina mate"
   }
@@ -266,11 +260,7 @@ process prepareSampleReads {
     }
 }
 
-// set supported virus flag
-// Returns only the errors found here, like every other validate_* helper. It
-// used to take the caller's running count, seed itself with it and return the
-// total, which the caller then added on top - double counting anything already
-// found. That was masked because the single call site always passes 0.
+// Returns only the errors found here, like every other validate_* helper.
 def check_IL_custom_virus_params() {
   def local_errors = 0
 
@@ -284,9 +274,7 @@ def check_IL_custom_virus_params() {
       log.error("A 'custom' virus tag was set and no refGenomeCode was provided, therefore a referenceGFF must be provided.")
       local_errors += 1
     } else {
-      // Existence first, then file-ness: a missing path fails both checks, so
-      // testing them independently reported one problem twice, and claimed the
-      // path "is not a file" when the real issue was that it is not there.
+      // Existence first, then file-ness, so a missing path is reported once.
       def ref_gff_path = file(params.referenceGFF)
       if (!ref_gff_path.exists()){
         log.error("${ref_gff_path} does not exist.")
@@ -393,8 +381,7 @@ def validate_illumina_params() {
 def validate_nanopore_params() {
     def errors = 0
 
-    // Primer clipping is optional and off by default. Supplying a BED turns it
-    // on, exactly as in ILLUMINA, so the same validation applies.
+    // Primer clipping is optional; a BED turns it on, as in ILLUMINA.
     errors += validate_primers_bed()
 
     if (!params.referenceGenome) {
@@ -536,10 +523,7 @@ workflow processInputs {
         if (!(params.refGenomeCode==null)){
           refGcode = params.refGenomeCode
         } else {
-          // file() rather than the raw parameter strings: downstream consumers
-          // resolve these as paths, and the NANOPORE branch below already does
-          // the same. Emitting strings here made main.nf fail with
-          // "Unknown method invocation `toAbsolutePath` on String type".
+          // file(), not the raw strings: downstream consumers need paths.
           referenceGff = file(params.referenceGFF)
           referenceFa = file(params.referenceGenome)
         }

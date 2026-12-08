@@ -4,11 +4,8 @@ include { getMappedReads } from '../../modules/getMappedReads.nf'
 include { getUnmappedReads } from '../../modules/getUnmappedReads.nf'
 include { coveragePlot } from '../../modules/generatePlots.nf'
 
-// Deliberately named something other than "<id>.sorted.bam". Both processes
-// used to rebuild that name from meta.id instead of reading the staged path,
-// so any BAM the NANOPORE workflow rebound - "<id>.trim.sorted.bam" from
-// bamUtil, "<id>.primer_clip.bam" from ampliconclip - made them fail with
-// "No such file or directory".
+// Not "<id>.sorted.bam", as after bamUtil or ampliconclip: the processes must
+// read the staged path, not rebuild the name from meta.id.
 process prepareRenamedBam {
     label "NP_basecontainer"
     tag "${meta.id}"

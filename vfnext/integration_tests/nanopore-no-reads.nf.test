@@ -3,19 +3,13 @@ nextflow_workflow {
     script "tests/integration/nanopore-truth.nf"
     workflow "NANOPORE_TRUTH"
 
-    // The truth test covers a sample that aligns; nothing else covered one that
-    // does not. That case used to succeed while publishing the reference itself
-    // as the sample's consensus: samtools depth -a is silent about a contig with
-    // no reads, so nothing was masked and the summary reported 100% callable.
-    // The run must still succeed - a negative control is not an error - but the
-    // consensus has to say, unambiguously, that nothing was called.
+    // samtools depth -a omits a contig with no reads, so without care the
+    // reference itself would be published as the consensus. A negative control
+    // is not an error: the run succeeds with everything masked.
     test("Should publish a fully masked consensus for a sample with no aligned reads") {
         when {
-            // No params block. Clair3 comes from tests/nextflow.config, whose
-            // digest tests/test_container_recipes.py keeps in step with the
-            // others; repeating it here would be one more copy nothing checks.
-            // The thresholds do not matter either: at depth 0 every one of them
-            // masks.
+            // No params block: Clair3 comes from tests/nextflow.config, and at
+            // depth 0 every threshold masks.
             workflow {
                 """
                 input[0] = Channel.of(
@@ -33,8 +27,7 @@ nextflow_workflow {
 
         then {
             assert workflow.success
-            // Same seven steps as the truth test: every one, Clair3 included,
-            // has to cope with an alignment that holds no mapped reads.
+            // Same seven steps as the truth test, Clair3 included.
             assert workflow.trace.succeeded().size() == 7
 
             def fixtureDir = path("${projectDir}/tests/integration/data/nanopore_no_reads")
@@ -48,7 +41,6 @@ nextflow_workflow {
 
             def referenceLength = 29903
 
-            // Nothing aligned, so nothing may be called.
             def filtered = workflow.out.filtered.get(0)
             assert path(filtered[1]).linesGzip.findAll { !it.startsWith("#") }.isEmpty()
 
@@ -59,7 +51,6 @@ nextflow_workflow {
                 .join("")
             assert sequence.size() == referenceLength
             assert sequence == "N" * referenceLength
-            // Every reference position is in the depth table, at zero.
             def coverage = path(consensus[3]).readLines()
             assert coverage.size() == referenceLength
             assert coverage.every { line -> line.split("\t")[2] == "0" }

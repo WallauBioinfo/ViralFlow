@@ -10,9 +10,7 @@ process getUnmappedReads {
 
     script:
     """
-    # pipefail: without it, a samtools sort that dies partway through its
-    # output leaves samtools fastq exiting 0 on the part it got - see
-    # getMappedReads.nf, where that was reproduced.
+    # Nextflow's shell has no pipefail, so a failing samtools sort went unnoticed.
     set -euo pipefail
 
     samtools view -b -f 4 ${bam} > unmapped.bam
@@ -28,10 +26,7 @@ process getUnmappedReads {
 
 /*
 // --- DOCUMENTATION ----
-The mirror of getMappedReads, keeping the reads that did not align.
-
-The single-end branch uses "-0" for the same reason it does there: "-s" is for
-singletons, which single-end reads are not, so it would publish an empty
-archive and lose the reads to stdout. See getMappedReads.nf for the detail and
-for the paired-branch limitation this process shares.
+The mirror of getMappedReads, keeping the reads that did not align. See
+getMappedReads.nf for "-0" vs "-s", the .gz output and the paired-branch
+limitation.
 */

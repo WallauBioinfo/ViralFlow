@@ -14,10 +14,8 @@ include {
 } from '../../modules/metadata_helpers.nf'
 include { processInputs } from '../../workflows/step0-input-handling.nf'
 
-// The container engine the spec helpers classify for. Pinned by a test's params
-// rather than read from workflow.containerEngine, so a test asserts the same
-// thing under -profile docker in CI as under singularity elsewhere. main.nf
-// passes the real engine.
+// Pinned by params, not read from workflow.containerEngine, so tests assert the
+// same thing under docker in CI as under singularity elsewhere.
 def fixtureEngine() {
     params.getOrDefault('engine', 'singularity')
 }
@@ -25,9 +23,7 @@ def fixtureEngine() {
 workflow METADATA_FIXTURE {
     main:
         def inputFile = file("${projectDir}/tests/data/bcftools/ref.fa")
-        // Take the container from the parameter rather than hardcoding the SIF
-        // path, so this runs under whichever profile is active - the .sif under
-        // singularity, the image under -profile docker.
+        // From the parameter, so this runs under whichever profile is active.
         def containerPath = params.base_container
 
         checksum_inputs = channel.of(
@@ -128,13 +124,8 @@ workflow NORMALIZE_METADATA_FIXTURE {
         normalizedCh
 }
 
-// containerSpecs() and toolSpecs() build the tuples that captureContainerMetadata
-// and captureToolVersion consume by position. Neither builder was executed by any
-// test: main.nf reaches them only after processInputs(), and the one test that runs
-// main.nf aborts in validation first. A field reorder would therefore corrupt
-// container_manifest.tsv with every test still green.
-//
-// This drives the real builder into the real process, so the two stay in agreement.
+// Drives the real builder into the real process, so a field reorder in the
+// tuple cannot corrupt container_manifest.tsv unnoticed.
 workflow CONTAINER_SPECS_FIXTURE {
     main:
         captureContainerMetadata(containerSpecChannel(params, fixtureEngine()))
@@ -143,12 +134,8 @@ workflow CONTAINER_SPECS_FIXTURE {
         rows = captureContainerMetadata.out
 }
 
-// The ILLUMINA branch of containerSpecs() cannot go through
-// captureContainerMetadata the way CONTAINER_SPECS_FIXTURE does: that process
-// checksums each local .sif, and the ILLUMINA images are pulled by
-// `viralflow build-containers` rather than living in the repository, so they are
-// absent wherever the suite runs. Emit the tuples instead - enough to pin which
-// containers the branch declares and how each is classified.
+// Tuples only: captureContainerMetadata would checksum the ILLUMINA .sif files,
+// which `viralflow build-containers` fetches and the test machines lack.
 workflow CONTAINER_SPECS_TUPLES_FIXTURE {
     main:
         containerSpecsCh = containerSpecChannel(params, fixtureEngine())
@@ -157,9 +144,8 @@ workflow CONTAINER_SPECS_TUPLES_FIXTURE {
         containerSpecsCh
 }
 
-// toolSpecs feeds captureToolVersion, which can only run inside each tool's own
-// container. Assert the tuple contract here; the execution path is covered by
-// METADATA_FIXTURE.
+// Tuples only: captureToolVersion needs each tool's container. METADATA_FIXTURE
+// covers the execution path.
 workflow TOOL_SPECS_FIXTURE {
     main:
         toolSpecsCh = toolSpecChannel(params, workflow, fixtureEngine())
@@ -168,9 +154,7 @@ workflow TOOL_SPECS_FIXTURE {
         toolSpecsCh
 }
 
-// Drives the real processInputs outputs through the same helper main.nf uses,
-// so a regression in reference metadata handling fails here instead of hiding
-// behind a synthetic channel.
+// Real processInputs outputs through the same helper main.nf uses.
 workflow OPTIONAL_GFF_METADATA_FIXTURE {
     main:
         processInputs()

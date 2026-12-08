@@ -147,9 +147,8 @@ workflow  ILLUMINA {
     runIntraHostScript.out.set {runIntraHostScriptOutCh}
 
     // run Variant Naming (Pangolin and Nextclade)
-    // runIvar also emits the compressed VCF and its index.  The lineage tools
-    // only consume the consensus-related fields, so keep their input tuple at
-    // the six elements declared by runPangolin and runNextClade.
+    // Drop runIvar's VCF and index: runPangolin and runNextClade declare a
+    // six-element input tuple.
     runVariantNamingInCh = runIntraHostScriptOutCh
         .join(runIvarOutCh)
         .map { meta, intrahost_tsvs, algn_fasta, consensus_fa, ivar_txt, mut_tsv, _vcf_file, _vcf_index ->

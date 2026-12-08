@@ -17,26 +17,12 @@ process runBamUtils {
     """
     set -euo pipefail
 
-    # --clip soft-clips the trimmed bases. bamUtil's default instead masks them
-    # (bases to N, qualities to !) while the alignment keeps spanning the same
-    # reference positions, which had two consequences: the masked bases still
-    # counted toward the depth consensus masking is computed from while
-    # supporting no allele, and Clair3's pileup aborted on them outright:
-    #
-    #   munmap_chunk(): invalid pointer     (SIGABRT, deterministic)
-    #
-    # Soft clipping moves the alignment start past the trimmed bases, so they
-    # no longer occupy reference positions at all. A trim that would consume a
-    # whole read leaves it unclipped and marked unmapped rather than producing
-    # a degenerate alignment.
-    #
-    # Reads are single-end here, so the mate fields bamUtil leaves untouched
-    # when clipping need no samtools fixmate pass.
+    # --clip soft-clips the trimmed bases. The default masks them to N in place,
+    # which inflated the masking depth and crashed Clair3's pileup. Reads are
+    # single-end, so no samtools fixmate pass is needed.
     bam trimBam ${bam} ${meta.id}.trim.bam -L ${trim_len} -R ${trim_len} --clip
 
-    # Required rather than defensive: soft clipping shifts start positions, so
-    # trimBam's output is no longer coordinate-sorted, and downstream depth and
-    # variant calling both need a sorted, indexed BAM.
+    # Soft clipping shifts start positions, so the output must be re-sorted.
     samtools sort ${meta.id}.trim.bam -o ${meta.id}.trim.sorted.bam
     samtools index ${meta.id}.trim.sorted.bam
     """

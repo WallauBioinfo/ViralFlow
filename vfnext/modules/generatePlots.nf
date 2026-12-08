@@ -5,21 +5,17 @@ process coveragePlot {
     input:
 
       tuple val(meta), path(bam), path(bai)
-      // bamdash -c: the depth a position must exceed to count as recovered in
-      // the plot's stats. The caller passes its mode's consensus threshold, so
-      // the figure describes the positions the consensus keeps; see GENPLOTS.
+      // the mode's consensus depth, used as bamdash -c (see GENPLOTS)
       val(depth)
 
     output:
-        // Named, not "*coveragePlot*": that glob also caught
-        // coveragePlot_result.txt and published it as a plot.
+        // not "*coveragePlot*", which also matches coveragePlot_result.txt
         path("${meta.id}_coveragePlot.{html,png,svg}"), optional: true, emit: plots
         path("coveragePlot_result.txt"), optional: true, emit: result
     script:
 
-    // bin/coverage_plot.py: a missing HTML plot fails the task, a missing PNG
-    // or SVG is written to coveragePlot_result.txt, which GENPLOTS logs as a
-    // warning. The script's docstring has the reasoning.
+    // A missing HTML fails the task; a missing PNG or SVG is only reported in
+    // coveragePlot_result.txt (see the coverage_plot.py docstring).
     """
     coverage_plot.py \\
         --bam ${bam} \\

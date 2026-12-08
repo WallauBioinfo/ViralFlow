@@ -29,10 +29,7 @@ nextflow_pipeline {
             assert manifest.execution.end_time != null
             assert manifest.parameters.mode == "INVALID_MODE"
 
-            // The engine the run actually used. Each of these profiles enables
-            // exactly one, so the recorded engine must follow the profile; it
-            // used to be guessed from the profile name as apptainer or
-            // singularity, so every -profile docker run said singularity.
+            // Each of these profiles enables exactly one engine.
             def expectedEngine = [
                 singularity: "singularity",
                 apptainer: "apptainer",
@@ -48,8 +45,7 @@ nextflow_pipeline {
 
     test("Should record the executor the configuration selects") {
 
-        // Validation fails before any task is submitted, so no Slurm is needed
-        // for the run to reach its manifest.
+        // Validation fails before any task is submitted, so no Slurm is needed.
         options "-process.executor=slurm"
 
         when {
@@ -65,8 +61,6 @@ nextflow_pipeline {
             def manifest = new groovy.json.JsonSlurper().parse(
                 path("${launchDir}/test_results/RUN_METADATA/run_manifest.json").toFile()
             )
-            // Resolved as Nextflow resolves it. The old guess read the profile
-            // name, which says nothing here, and recorded local.
             assert manifest.runtime.executor == "slurm"
         }
     }

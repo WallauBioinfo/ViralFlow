@@ -1,11 +1,8 @@
 target-version = "py312"
 line-length = 88
 
-# intrahost.py runs inside intrahost_analysis:1.1.0.sif, which pins Python 3.8,
-# so the formatter must not emit syntax that container cannot parse. It already
-# did once: left at py312 it rewrote a multi-context `with` into the
-# parenthesized form, which is 3.10+, and the script stopped being loadable
-# there at all. Keep this in step with the container.
+# intrahost.py runs inside intrahost_analysis:1.1.0.sif (Python 3.8), so the
+# formatter must not emit newer syntax (e.g. parenthesized `with`, 3.10+).
 [per-file-target-version]
 "vfnext/bin/intrahost.py" = "py38"
 # coverage_plot.py runs inside ILLUMINA's generate_plots image, whose Python

@@ -2,16 +2,8 @@ nextflow.enable.dsl = 2
 
 include { captureToolVersion } from '../../modules/metadata.nf'
 
-// Drives captureToolVersion with `echo` standing in for each tool, so the
-// version parsing can be pinned against the formats the pipeline's tools really
-// print without needing those tools present. The strings below were captured
-// from live runs (clair3, porechop_abi, minimap2, samtools, bcftools) or are the
-// documented output of the ILLUMINA tools.
-//
-// A greedy sed expression used to anchor on the last digit group in the line, so
-// everything with three components was recorded wrong - "Clair3 v1.2.0" as
-// "2.0", "fastp 0.23.2" as "3.2". Only two-component versions survived, and
-// bcftools was the only case any test covered.
+// `echo` stands in for each tool, printing the version line the real tool
+// prints, so the parsing is tested without the tools installed.
 workflow TOOLVERSION_FIXTURE {
     main:
         def container = params.base_container.toString()

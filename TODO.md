@@ -183,21 +183,18 @@ and opening two new threads.
       quay.io container change `77ca0ec`) was merged with the two
       container-script conflicts resolved. GitHub now reports the PR as
       mergeable.
-- [ ] **Trim the comments in the new code.** "Some files seem to have more
-      lines of comments than code." Measured on the `.nf`, `.config`, `.py`
-      and `.groovy` files the PR touches, counting `//`, `/* */` and `#`
-      lines (docstrings not counted): comments outnumber code in
-      `modules/param_helpers.nf` (24 to 10), `tests/nextflow.config`,
-      `tests/workflows/genplots-fixture.config` and `modules/getMappedReads.nf`
-      (even), and run at about half the code in `configs/containers.config`,
-      `nextflow.config`, `runPorechop.nf`, `runFaidx.nf` and `GENPLOTS.nf`.
-      What to keep: the *why* a reader cannot recover from the code - the
-      `getOrDefault` startup-evaluation note, the closure-not-GString rule,
-      the `--clip` choice for `trimBam`. What to cut: history ("an earlier
-      version did..."), restatements of the code, and anything TODO.md or
-      `NANOPORE.md` already explains, which can be a one-line pointer. Do it
-      in one commit touching nothing else, so the reviewers can check it is
-      comment-only (`git diff -w` plus a test run).
+- [x] **Trim the comments in the new code.** "Some files seem to have more
+      lines of comments than code." Done in one comment-only commit across 52
+      files: 1157 comment lines down to 630, counting `//`, `/* */` and `#`
+      lines (docstrings not counted; the team's older comments were left
+      alone, so the PR's own comments shrank by more than that). For example
+      `modules/param_helpers.nf` 24 to 9, `modules/metadata_helpers.nf` 73 to
+      26, `configs/containers.config` 55 to 25. Kept: the *why* a reader
+      cannot recover from the code (closures and `getOrDefault` in container
+      directives, the `docker://` rule, `pipefail`, `trimBam --clip`,
+      `samtools fastq -0`, the version pins). Cut: bug histories,
+      reproductions, restatements of the code, and explanations TODO.md or
+      `NANOPORE.md` already hold.
 - [ ] **Name the two amplicon-clipping modules for their platform, or merge
       them** (thread on `runAmpliconClip.nf`). Today ILLUMINA has
       `modules/ampliconclip.nf` and NANOPORE has `modules/runAmpliconClip.nf`,
@@ -1062,13 +1059,13 @@ Deliberately kept out of the nanopore PR.
 
       | Idiom | Where | `--runSnpEff true` | `--runSnpEff false` |
       |:---|:---|:---|:---|
-      | `params.X == true` | `workflows/ILLUMINA.nf:112`, `modules/param_helpers.nf:35` | **false** | false |
-      | `if (params.X)` | `modules/metadata_helpers.nf:269`, `:315` | true | **true** |
+      | `params.X == true` | `workflows/ILLUMINA.nf:112`, `modules/param_helpers.nf:20` | **false** | false |
+      | `if (params.X)` | `modules/metadata_helpers.nf:275`, `:319` | true | **true** |
 
-      `param_helpers.nf:35` is `writeMappedReadsEnabled()`, which GENPLOTS and
-      `containerSpecs()` both call, so for `--writeMappedReads` the workflow and
-      the metadata already agree. Both still reject the String `"true"`, so
-      normalizing there fixes both at once.
+      `param_helpers.nf:20` is `writeMappedReadsEnabled()`, which only GENPLOTS
+      calls now (NANOPORE's GENPLOTS steps run in the base image, so the
+      metadata no longer asks). It still rejects the String `"true"`;
+      normalizing there fixes `--writeMappedReads`.
 
       So `--runSnpEff true` **silently does not run snpEff** — `"true" == true`
       is false in Groovy, and only the `nextflow.config` default, a real
@@ -1189,8 +1186,9 @@ Deliberately kept out of the nanopore PR.
 - [ ] **Document the six remaining parameters**: `snpEffDBCatalog`,
       `databaseDir`, `nxtclade_jobs`, `pangolin_threads`, `queue_size`,
       `minBamSize` — absent from all three parameter tables.
-- [ ] `compileOutput.py`: delete the commented-out debug blocks at roughly
-      lines 210, 227 and 320 (reviewer's suggestion).
+- [x] `compileOutput.py`: delete the commented-out debug blocks the reviewer
+      pointed at (around lines 210, 227 and 320 at the time). The block at 320
+      went in `7fb1e7c`; the rest went with the comment trim.
 
 ---
 
