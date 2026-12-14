@@ -1,0 +1,122 @@
+nextflow_workflow {
+
+    name "GENPLOTS read extraction on a renamed BAM"
+    script "tests/workflows/genplots-fixture.nf"
+    workflow "GENPLOTS_FIXTURE"
+    config "./genplots-fixture.config"
+
+    // The \S+ spans absorb the escaped markup bamdash writes into the HTML's
+    // JSON. A closure, not a method: then blocks cannot see file-level methods.
+    def recoveryInPlot = { plots ->
+        def html = plots.get(0).flatten().find { it.toString().endsWith(".html") }
+        def match = (new File(html.toString()).text =~ /% recovery \S+ (\d+)x:\S+ ([\d.]+)/)
+        assert match.find() : "no recovery figure in ${html}"
+        [threshold: match.group(1), percent: match.group(2)]
+    }
+
+    test("Should read the staged BAM whatever it is named") {
+
+        when {
+            params {
+                fixture_coverage_threshold = 0
+            }
+            workflow {
+                """
+                input[0] = Channel.of(
+                    tuple([id: "sample"],
+                          file("${projectDir}/tests/data/genplots/reads.sam"))
+                )
+                """
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.trace.succeeded().size() == 4
+
+            def mapped = workflow.out.mapped.get(0)
+            assert mapped[0].id == "sample"
+
+            def mappedReads = path(mapped[1]).linesGzip.findAll {
+                it.startsWith("@")
+            }
+            assert mappedReads == ["@aligned_read"]
+
+            def unmapped = workflow.out.unmapped.get(0)
+            assert unmapped[0].id == "sample"
+
+            def unmappedReads = path(unmapped[1]).linesGzip.findAll {
+                it.startsWith("@")
+            }
+            assert unmappedReads == ["@orphan_read"]
+
+            // One read covers 1-10 of the 20 bp contig.
+            def recovery = recoveryInPlot(workflow.out.plots)
+            assert recovery.threshold == "0"
+            assert recovery.percent.toDouble() == 50.0
+        }
+    }
+
+    // NANOPORE masks depth <= np_min_depth; bamdash must agree, so positions
+    // at exactly the threshold (depth 1 here) are not recovered.
+    test("Should count a position at the threshold as not recovered") {
+
+        when {
+            params {
+                fixture_coverage_threshold = 1
+            }
+            workflow {
+                """
+                input[0] = Channel.of(
+                    tuple([id: "sample"],
+                          file("${projectDir}/tests/data/genplots/reads.sam"))
+                )
+                """
+            }
+        }
+
+        then {
+            assert workflow.success
+            def recovery = recoveryInPlot(workflow.out.plots)
+            assert recovery.threshold == "1"
+            // bamdash prints a zero as "0", other values as "50.0".
+            assert recovery.percent.toDouble() == 0.0
+
+            // publishDir is limited to the plots.
+            ["html", "png", "svg"].each { extension ->
+                assert path("${launchDir}/test_results/sample_results/sample_coveragePlot.${extension}").exists()
+            }
+        }
+    }
+
+    test("Should report a sample with no mapped reads without publishing the report") {
+
+        when {
+            params {
+                fixture_coverage_threshold = 1
+            }
+            workflow {
+                """
+                input[0] = Channel.of(
+                    tuple([id: "sample"],
+                          file("${projectDir}/tests/data/bcftools/no_reads.sam"))
+                )
+                """
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            // GENPLOTS logs this result file as a warning.
+            assert workflow.out.plots.isEmpty()
+            assert workflow.out.result.size() == 1
+            assert path(workflow.out.result.get(0)).text.contains("No mapped reads")
+
+            // A message, not a result; ILLUMINA writes one for every sample.
+            def resultsDir = path("${launchDir}/test_results/sample_results")
+            assert resultsDir.exists()
+            assert !path("${resultsDir}/coveragePlot_result.txt").exists()
+        }
+    }
+}

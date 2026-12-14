@@ -1,0 +1,157 @@
+nextflow_pipeline {
+
+    name "main.nf --mode NANOPORE, end to end"
+    script "main.nf"
+
+    // The other integration tests call NANOPORE directly; only this one goes
+    // through main.nf (input handling, GENPLOTS, METADATA).
+    test("Should publish the truth results, plots and a provenance record that matches the run") {
+
+        when {
+            params {
+                mode = "NANOPORE"
+                samplesheet = "${projectDir}/tests/data/input/nanopore-truth.csv"
+                referenceGenome = "${projectDir}/tests/integration/data/nanopore_truth/reference.fasta"
+                // The truth test's thresholds, so its expected values hold here.
+                // The Clair3 image comes from tests/nextflow.config.
+                clair3_chunk_size = 10000
+                clair3_qual = 10
+                clair3_model = "r941_prom_sup_g5014"
+                mapping_quality = 30
+                af_threshold = 0.51
+                np_min_depth = 20
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def outDir = "${launchDir}/test_results"
+            def resultsDir = "${outDir}/nanopore_truth_results"
+            def metadataDir = "${outDir}/RUN_METADATA"
+            def fixtureDir = "${projectDir}/tests/integration/data/nanopore_truth"
+
+            def readTsv = { filePath ->
+                def lines = path(filePath).readLines()
+                def header = lines[0].split("\t", -1)
+                lines.drop(1).collect { line ->
+                    [header, line.split("\t", -1)].transpose().collectEntries()
+                }
+            }
+
+            // --- Analysis ---------------------------------------------------
+            // Same results as nanopore-truth.nf.test, so main.nf passes NANOPORE
+            // the same inputs; the consensus bases are checked there only.
+            def parseVariants = { lines ->
+                lines.findAll { !it.startsWith("#") }.collect { line ->
+                    def fields = line.split("\t")
+                    [fields[0], fields[1], fields[3], fields[4]]
+                }
+            }
+            assert parseVariants(path("${resultsDir}/nanopore_truth.filtered.vcf.gz").linesGzip) ==
+                parseVariants(path("${fixtureDir}/truth.vcf").readLines())
+
+            def metricsOf = { filePath ->
+                path(filePath).readLines().drop(1).collectEntries { line ->
+                    def fields = line.split("\t", 2)
+                    [(fields[0]): fields[1]]
+                }
+            }
+            def observedMetrics = metricsOf("${resultsDir}/nanopore_truth.nanopore_summary.tsv")
+            metricsOf("${fixtureDir}/expected_metrics.tsv")
+                .findAll { key, _value -> key != "read_count" }
+                .each { key, value -> assert observedMetrics[key] == value }
+
+            assert path("${resultsDir}/nanopore_truth.consensus.fa").exists()
+            assert path("${resultsDir}/nanopore_truth.sorted.bam").exists()
+
+            // Porechop keeps every read of the fixture.
+            def choppedReads = path("${resultsDir}/nanopore_truth.chopped.fastq.gz")
+            assert choppedReads.exists()
+            assert choppedReads.linesGzip.size() ==
+                path("${fixtureDir}/reads.fastq.gz").linesGzip.size()
+            assert !path("${resultsDir}/nanopore_truth.chopped.fastq").exists()
+
+            // --- GENPLOTS ---------------------------------------------------
+            // coverage_plot.py only warns when PNG/SVG export fails (kaleido),
+            // so the files are checked here.
+            ["html", "png", "svg"].each { extension ->
+                def coveragePlot = path("${resultsDir}/nanopore_truth_coveragePlot.${extension}")
+                assert coveragePlot.exists()
+                assert coveragePlot.toFile().length() > 0
+            }
+            // 20x is np_min_depth, not ILLUMINA's `depth` (25). The \S+ spans
+            // absorb the escaped markup bamdash writes into the HTML's JSON.
+            def plotHtml = path("${resultsDir}/nanopore_truth_coveragePlot.html").text
+            def recovery = plotHtml =~ /% recovery \S+ (\d+)x:\S+ ([\d.]+)/
+            assert recovery.find()
+            assert recovery.group(1) == "20"
+            // Not exact: bamdash counts bases at quality >= 15 and not
+            // deletions, samtools depth -J counts all.
+            assert Math.abs(recovery.group(2).toDouble() -
+                observedMetrics.callable_percent.toDouble()) < 0.1
+            def mappedReads = path("${resultsDir}/nanopore_truth.mapped.SE.fq.gz")
+            assert mappedReads.exists()
+            assert mappedReads.linesGzip.size() > 0
+
+            // --- Provenance -------------------------------------------------
+            // nf-test's own -with-trace replaces execution_trace.tsv. Its
+            // trace.csv has every trace.fields column (tab-separated); the
+            // workflow.trace API exposes only name and status.
+            assert workflow.trace.failed() == []
+            def trace = readTsv("${launchDir}/meta/trace.csv")
+            assert trace
+
+            def manifest = new groovy.json.JsonSlurper()
+                .parse(path("${metadataDir}/run_manifest.json").toFile())
+            assert manifest.execution.status == "SUCCESS"
+            assert manifest.analysis.mode == "NANOPORE"
+
+            // outDir comes from a -c config and nf-test moves the trace, so
+            // this fails if the manifest assumes paths instead of asking Nextflow.
+            assert path(manifest.files.report).exists()
+            assert path(manifest.files.timeline).exists()
+            assert path(manifest.files.trace).exists()
+
+            // The engine that ran, from a task's launcher script, not the profile name.
+            def minimap2 = trace.find { row -> row.name.startsWith("NANOPORE:runMinimap2") }
+            def (hashDir, hashPrefix) = minimap2.hash.split("/") as List
+            def taskDir = new File("${launchDir}/work/${hashDir}").listFiles()
+                .find { dir -> dir.name.startsWith(hashPrefix) }
+            def launcher = new File(taskDir, ".command.run").text
+            def engine = ["docker", "apptainer", "singularity"].find { name ->
+                launcher.contains("${name} run") || launcher.contains("${name} exec")
+            }
+            assert engine
+            assert manifest.runtime.container_engine == engine
+
+            // The trace escapes ':' in Singularity paths and names a pulled
+            // image by its cache file, so also match without docker:// or by digest.
+            def recorded = readTsv("${metadataDir}/container_manifest.tsv")*.identity
+            def digestOf = { text ->
+                def match = text =~ /[0-9a-f]{64}/
+                match.find() ? match.group() : null
+            }
+            def isRecorded = { used ->
+                recorded.any { identity ->
+                    identity == used ||
+                        identity.replaceFirst(/^docker:\/\//, "") == used ||
+                        (digestOf(used) && digestOf(used) == digestOf(identity))
+                }
+            }
+            def used = trace*.container
+                .collect { container -> container.replace("\\:", ":") }
+                .findAll { container -> container && container != "-" }
+                .unique()
+                .sort()
+            assert used
+            assert used.findAll { container -> !isRecorded(container) } == []
+
+            // trimLen is 0, so no bamUtil; bamdash comes from GENPLOTS.
+            def versions = readTsv("${metadataDir}/software_versions.tsv")
+            assert versions*.tool.sort() ==
+                ["bamdash", "bcftools", "clair3", "minimap2", "porechop_abi", "samtools"]
+            assert versions.every { row -> row.exit_status == "0" }
+        }
+    }
+}
