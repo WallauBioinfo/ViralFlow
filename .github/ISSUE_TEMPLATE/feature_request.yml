@@ -1,0 +1,74 @@
+name: Improvement or new feature
+description: Suggest a change to how ViralFlow works, or something new it should do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion! The more concrete it is, the easier it is to decide on
+        and build. Open-ended ideas are welcome in
+        [Discussions](https://github.com/WallauBioinfo/ViralFlow/discussions) too.
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Which part of ViralFlow
+      options:
+        - NANOPORE mode
+        - ILLUMINA mode
+        - Both modes
+        - Installation, containers or the `viralflow` command
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: current
+    attributes:
+      label: What happens today
+      description: The current behaviour, with the command or output involved.
+    validations:
+      required: true
+
+  - type: textarea
+    id: desired
+    attributes:
+      label: What you would like instead
+      description: |
+        Be specific: a new parameter, a different default, an extra column or output
+        file, a new supported virus or primer scheme. An example of the command or
+        output you would like to see helps most.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: |
+        The problem it solves, what becomes easier, and who benefits. If you work around
+        it today, how?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can provide test data.
+        - label: I can test a development version.
+        - label: I would like to open a pull request for it.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues and this has not been requested yet.
+          required: true

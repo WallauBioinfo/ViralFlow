@@ -1,0 +1,132 @@
+name: Problem report
+description: The pipeline failed, or produced a result that looks wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing ViralFlow! A report we can reproduce is a report we can fix,
+        so please fill in every required field. Not sure whether it is a problem, or
+        how to do something? Ask in [Discussions](https://github.com/WallauBioinfo/ViralFlow/discussions) instead.
+
+        **Please do not attach patient-identifiable data to a public issue.** Describe
+        the data, share the smallest subset of reads that still shows the problem, or
+        say that you can share it privately.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of problem
+      options:
+        - The run failed with an error
+        - The run finished, but a result looks wrong
+        - Something else
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - NANOPORE
+        - ILLUMINA
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: |
+        For an error, what you saw. For a wrong result, which output file, which value
+        or genome region, and why you think it is wrong (e.g. the lineage disagrees with
+        Nextclade, a variant visible in the reads is missing from the consensus, too much
+        of the genome is masked).
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: |
+        The exact command you ran, plus the params file and samplesheet if you used
+        them. Include the profile (`-profile singularity`, `apptainer` or `docker`).
+      placeholder: |
+        nextflow run ViralFlow/vfnext/main.nf -profile singularity \
+            --mode NANOPORE --samplesheet samples.csv \
+            --referenceGenome reference.fasta --outDir output/
+      render: shell
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: ViralFlow version
+      description: "`viralflow --version`, or the commit: `git rev-parse --short HEAD` in your ViralFlow clone."
+      placeholder: 2.0.0a1 (ddc160f)
+    validations:
+      required: true
+
+  - type: textarea
+    id: data
+    attributes:
+      label: About the data
+      description: |
+        Virus and reference. For NANOPORE: flow cell or chemistry, basecaller and model,
+        amplicon scheme and primer BED (if any). For ILLUMINA: library type and read
+        length. Say whether you can share a subset of the reads.
+    validations:
+      required: true
+
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message
+      description: |
+        For a failed run, the error Nextflow printed. It names the task that failed and
+        its work directory.
+      render: text
+
+  - type: textarea
+    id: files
+    attributes:
+      label: Files
+      description: |
+        Drag files here (zip a folder first). Most useful:
+        - the `RUN_METADATA/` folder from the output directory, especially
+          `run_manifest.json`, `software_versions.tsv` and `container_manifest.tsv`;
+        - `.nextflow.log`, in the directory you launched the run from;
+        - for a failed task, `.command.sh`, `.command.err` and `.command.log` from the
+          work directory named in the error.
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: |
+        Operating system, Nextflow version (`nextflow -version`), container engine and
+        its version, and where it ran (laptop, server, HPC with which scheduler).
+      placeholder: |
+        Ubuntu 24.04, Nextflow 26.04.6, Apptainer 1.3.4, local server (32 cores)
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues and this is not a duplicate.
+          required: true
+        - label: This report contains no patient-identifiable data.
+          required: true
