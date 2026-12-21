@@ -1,0 +1,10 @@
+# Issues must use one of the two forms, so every report carries a reproduction
+# or a reason. Questions go to Discussions.
+blank_issues_enabled: false
+contact_links:
+  - name: Question or discussion
+    url: https://github.com/WallauBioinfo/ViralFlow/discussions
+    about: How do I...? Is this result expected? Ideas still taking shape.
+  - name: Documentation
+    url: https://viralflow.readthedocs.io/
+    about: Installation, parameters and how to run each mode.
